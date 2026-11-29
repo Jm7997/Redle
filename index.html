@@ -48,7 +48,6 @@
 
   <main>
     <p id="season" class="season-chip" hidden></p>
-    <button id="reto-soon" class="sunday-banner reto-soon" hidden></button>
     <a id="sunday-banner" class="sunday-banner" hidden></a>
     <!-- Los días que no son domingo: quién viene a los dobles -->
     <section id="sunday" class="sunday box" hidden></section>
@@ -68,6 +67,8 @@
         <div class="party mine"><h3 data-i18n="yourTeam"></h3><p class="train-tag" id="train-you"></p><div id="pool" class="slots"></div></div>
         <div class="party red"><h3 data-i18n="bossTeam"></h3><p class="train-tag max" id="train-boss"></p><div id="red-team" class="slots"></div></div>
       </div>
+      <p id="illusion-note" class="illusion-note box" hidden></p>
+      <details class="speeds box" id="speeds"><summary></summary><ol id="speed-list"></ol></details>
       <button id="btn-go" class="ballbtn"><span class="ball" aria-hidden="true"></span><span class="txt"></span></button>
       <button class="mail-card" data-mail><span class="mail-mon" aria-hidden="true"></span><span class="mail-txt"><b data-i18n="mailAsk"></b><small data-i18n="mailSub"></small></span><span class="mail-btn" data-i18n="mailBtn"></span></button>
     <a class="mail-card discord-card" href="https://discord.gg/QF42NCg83v" target="_blank" rel="noopener"><span class="mail-mon discord-mon"><svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path fill="currentColor" d="M20.3 4.4A19.8 19.8 0 0 0 15.4 2.9l-.6 1.3a18.3 18.3 0 0 0-5.5 0L8.7 2.9a19.7 19.7 0 0 0-4.9 1.5C.7 9-.3 13.6.1 18.1a19.9 19.9 0 0 0 6 3l1.3-2a12.8 12.8 0 0 1-1.9-.9l.4-.3a14.2 14.2 0 0 0 12.1 0l.4.3c-.6.4-1.2.7-1.9.9l1.3 2a19.8 19.8 0 0 0 6-3c.5-5.2-.8-9.7-3.5-13.7ZM8 15.3c-1.2 0-2.2-1.1-2.2-2.4S6.8 10.5 8 10.5s2.2 1.1 2.2 2.4-1 2.4-2.2 2.4Zm8 0c-1.2 0-2.2-1.1-2.2-2.4s1-2.4 2.2-2.4 2.2 1.1 2.2 2.4-1 2.4-2.2 2.4Z"/></svg></span><span class="mail-txt"><b data-i18n="discordAsk"></b><small data-i18n="discordSub"></small></span><span class="mail-btn discord-btn" data-i18n="discordBtn"></span></a>
@@ -209,7 +210,7 @@
   <dialog id="dlg-trainer">
     <h2 data-i18n="trainerTitle"></h2>
     <div id="trainer-card" class="trainer-card"></div>
-    <div class="tc-links"><button class="secondary" id="btn-fame"></button><button class="secondary" id="btn-dex"></button></div>
+    <div class="tc-links"><button class="secondary" id="btn-fame"></button><button class="secondary" id="btn-dex"></button><button class="secondary" id="btn-archive"></button></div>
     <button class="secondary" id="btn-share-card" data-i18n="shareCard"></button>
     <div class="field">
       <label for="nick" data-i18n="nickLabel"></label>
@@ -220,6 +221,7 @@
       <label data-i18n="codeTitle"></label>
       <div class="row"><code id="my-code"></code><button class="secondary" id="btn-copy-code" data-i18n="copy"></button></div>
       <p class="small" data-i18n="codeHint"></p>
+      <div class="qr-box"><div id="my-qr" class="qr"></div><p class="small" data-i18n="qrHint"></p></div>
       <label for="restore-code" data-i18n="restoreLabel"></label>
       <div class="row"><input id="restore-code" maxlength="36" autocomplete="off" spellcheck="false" placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"><button class="secondary" id="btn-restore" data-i18n="restoreBtn"></button></div>
       <p class="small" id="restore-msg" data-i18n="backupNote"></p>
@@ -249,6 +251,13 @@
   </dialog>
 
   <!-- El correo de Pelipper (botón de la cabecera): escribirle, el Discord y las novedades, todo en un sitio. -->
+  <dialog id="dlg-archive">
+    <h2 data-i18n="archiveTitle"></h2>
+    <p class="small" data-i18n="archiveIntro"></p>
+    <div id="archive-list" class="archive"></div>
+    <button data-close data-i18n="close"></button>
+  </dialog>
+
   <dialog id="dlg-news" class="mail">
     <div class="mail-head"><img class="pelipper" src="https://play.pokemonshowdown.com/sprites/ani/pelipper.gif" alt=""><h2 data-i18n="mailboxTitle"></h2></div>
     <p class="small" data-i18n="mailboxIntro"></p>

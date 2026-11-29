@@ -7,6 +7,7 @@ import {SEASONS, seasonOf, seasonDaysLeft} from './seasons.js';
 import {T, LANG, setLang, setBoss, ruleHtml, typeName, moveName, itemName, abilityName, moveDesc, abilityDesc, itemDesc, loadDescs, itemIcon, FIELD_ICON, FIELD_INFO, RULE_TEXT, RULE_ICON} from './i18n.js';
 import {audio, setMusic, setSfx, playMusic, jingle, sfx, cry, lowHpAlarm, setTension} from './audio.js';
 import {NEWS} from './news.js';
+import {qrSvg} from './qr.js';
 import {PUSH_HOURS, pushSupported, pushIsOn, pushHour, pushOn, pushOff, pushRefresh} from './push.js';
 import {sendResult, dailyStats, dailyRank, dailyTop, dailyWins, sendFeedback, myLetters, saveProgress, loadProgress, setNickname, deleteMyData, playerId, UUID_RE} from './stats.js';
 import {setupFx, setSpeed, animateMove, floatText, statFx, popup, flash, sparkle, center, throwBall} from './fx.js';
@@ -37,6 +38,7 @@ const STAGES = {
   ghetsis: {era: 'gen5ani', sprite: 'ghetsis', emoji: '🛡️', bg: G6 + 'bg-library.jpg', music: ['bw-trainer', 'bw-subway-trainer', 'bw2-homika-dogars'], colors: ['#3b4d8c', '#19224f', '#a7b4ec', '#34468a', '#151c45']},
   leon: {era: 'ani', sprite: 'leon', emoji: '🔥', bg: G6 + 'bg-darkcity.jpg', music: ['sm-rival', 'xy-rival', 'sm-trainer', 'xy-trainer'], colors: ['#b5142f', '#560715', '#f2c54a', '#a8122b', '#4a0612']},
 };
+const SHE = new Set(['cynthia', 'iris']); // campeonas: "her" en inglés
 const keyOf = mode => `redle:v11:${mode}`;
 const TODAY = today();
 const DAY = dayNumber(TODAY);
@@ -102,16 +104,25 @@ const LIGA = MODE === 'liga', DOUBLE = MODE === DOUBLES.id, IS_RETO = MODE === R
 const LAST_SUNDAY = new Date(Date.parse(nextSunday(TODAY) + 'T12:00:00Z') - 7 * 864e5).toISOString().slice(0, 10);
 const REMATCH = DOUBLE && !REPLAY && !doublesOpen(TODAY) && doublesOpen(LAST_SUNDAY) && /^[a-z0-9]{1,12}$/.test(params.get('revancha') || '') ? params.get('revancha') : null;
 const LOCKED = DOUBLE && !REPLAY && !REMATCH && !doublesOpen(TODAY);
+// Retos anteriores (?vs=reto&archivo=AAAA-MM-DD): un reto pasado, como práctica que no cuenta (tras jugar el de hoy).
+// Duelo (&duelo=suerte-intento-ganó-turnos-ko): el mismo combate que jugó un amigo, con su equipo y sus dados.
+const ARCH_RAW = params.get('archivo'), DUEL_RAW = params.get('duelo');
+const ARCHIVE = IS_RETO && !REPLAY && /^\d{4}-\d\d-\d\d$/.test(ARCH_RAW || '') && retoOpen(ARCH_RAW) && ARCH_RAW <= TODAY && retoDone() ? ARCH_RAW : null;
+const DUEL_M = ARCHIVE && /^([a-z0-9]{10})-([1-3])-([01])-(\d{1,3})-([0-6])$/.exec(DUEL_RAW || '');
+const DUEL = DUEL_M ? {luck: DUEL_M[1], attempt: +DUEL_M[2], won: DUEL_M[3] === '1', turns: +DUEL_M[4], kos: +DUEL_M[5],
+  key: `reto-${ARCHIVE}${+DUEL_M[2] > 1 ? '~' + DUEL_M[2] : ''}`} : null;
+// Un duelo antes de jugar el reto de hoy: se guarda para aceptarlo al terminar el primer intento.
+if (DUEL_RAW && IS_RETO && !REPLAY && !retoDone()) ls.set('redle:duelo', location.search);
 const KEY = keyOf(MODE);
 const store = Object.assign({stats: {played: 0, wins: 0, streak: 0, best: 0, bestRound: 0, last: null}, days: {}}, readJSON(KEY));
 
 // Modo práctica (?practica=semilla&equipo=hoy|semilla): no se guarda ni cuenta para las estadísticas.
 // Solo tras jugar el reto: si perdiste, con el mismo equipo del día; si ganaste, también con equipos aleatorios.
 const dailyResult = store.days[TODAY]?.closed ? store.days[TODAY].result : null; // hecho = ganado o sin intentos
-const PRACTICE = REMATCH || (!REPLAY && dailyResult ? params.get('practica') : null);
+const PRACTICE = REMATCH || (ARCHIVE ? 'archivo' + Math.random().toString(36).slice(2, 8) : null) || (!REPLAY && dailyResult ? params.get('practica') : null);
 const TEAM = PRACTICE && dailyResult === 'win' ? params.get('equipo') || 'hoy' : 'hoy';
-const POOL_DATE = REPLAY ? REPLAY.date : REMATCH ? LAST_SUNDAY : TEAM === 'hoy' ? TODAY : 'equipo-' + TEAM;
-const RULE_DATE = REPLAY ? REPLAY.date : REMATCH ? LAST_SUNDAY : TODAY; // la práctica conserva la regla del día
+const POOL_DATE = REPLAY ? REPLAY.date : REMATCH ? LAST_SUNDAY : ARCHIVE || (TEAM === 'hoy' ? TODAY : 'equipo-' + TEAM);
+const RULE_DATE = REPLAY ? REPLAY.date : REMATCH ? LAST_SUNDAY : ARCHIVE || TODAY; // la práctica conserva la regla del día
 // En dobles la clave de práctica lleva la fecha: de ella sale la dupla del domingo.
 const DATE = REPLAY ? REPLAY.date : PRACTICE ? `practica-${PRACTICE}${DOUBLE ? '-' + (REMATCH ? LAST_SUNDAY : TODAY) : ''}` : TODAY;
 // Práctica de la Liga desde una ronda (?ronda=N): para reintentar solo el combate en el que caíste.
@@ -127,8 +138,9 @@ const rand = () => Math.random().toString(36).slice(2, 8);
 const newLuck = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), n => (n % 36).toString(36)).join('');
 const goPractice = (team, ronda) => { location.search = `?vs=${MODE}&practica=${rand()}&equipo=${team}${ronda ? `&ronda=${ronda}` : ''}`; };
 const goRematch = () => { location.search = `?vs=${DOUBLES.id}&revancha=${rand()}`; };
+const goArchive = (d, duel) => { location.search = `?vs=${RETO.id}&archivo=${d}${duel ? `&duelo=${duel}` : ''}`; };
 const goToday = () => { location.href = `${location.pathname}?vs=${MODE}`; };
-if ((params.has('practica') || params.has('revancha')) && !PRACTICE && !REPLAY) history.replaceState(null, '', `${location.pathname}?vs=${MODE}`);
+if ((params.has('practica') || params.has('revancha') || params.has('archivo')) && !PRACTICE && !REPLAY) history.replaceState(null, '', `${location.pathname}?vs=${MODE}`);
 let speed = +(ls.get('redle:speed') || 2); // rápido por defecto: quien repite quiere ir al grano
 setSpeed(speed);
 
@@ -140,12 +152,13 @@ const day = () => store.days[DATE] ||= LIGA ? {round: START_ROUND, rounds: []} :
 const round = () => LIGA ? day().round : 0;
 const rec = () => LIGA ? (day().rounds[day().round] ||= {picks: defaultPicks(), choices: []}) : day();
 if (REPLAY) Object.assign(LIGA ? (day().round = REPLAY.round, rec()) : day(), {picks: REPLAY.picks, choices: [], started: true, luck: REPLAY.luck});
+if (DUEL) rec().luck = DUEL.luck; // el duelo se juega con los dados de tu amigo
 // Intentos por día contra un rival (desde el 24-10-2026): 3, como en Wordle; gana el intento en que ganes. La Liga,
 // uno (ya son 5 combates seguidos). Cada intento tiene su propia semilla, para que no se repita todo igual.
 const TRIES_FROM = '2026-10-24';
 const maxTries = () => REPLAY || PRACTICE || LIGA || DATE < TRIES_FROM ? 1 : 3;
 const attempt = () => REPLAY ? REPLAY.attempt : LIGA ? 1 : day().attempt || 1;
-const battleKey = () => LIGA ? `liga${round()}:${DATE}` : (IS_RETO ? 'reto-' : '') + (attempt() > 1 ? `${DATE}~${attempt()}` : DATE);
+const battleKey = () => DUEL ? DUEL.key : LIGA ? `liga${round()}:${DATE}` : (IS_RETO ? 'reto-' : '') + (attempt() > 1 ? `${DATE}~${attempt()}` : DATE);
 
 // ---------- rival actual ----------
 let OPP, B, STAGE, RULE, GIMMICKS = [];
@@ -170,7 +183,7 @@ function setOpponent(id) {
   const day = PRACTICE ? DATE : RULE_DATE, duo = id === DOUBLES.id ? duoOf(day) : null;
   OPP = id; B = {...(duo ? {...DOUBLES, ...duo, duo: duo.id} : BOSSES[id]), team: teamOf(id, day)};
   STAGE = duo ? duoStage(duo) : STAGES[id]; RULE = ruleFor(RULE_DATE, id); GIMMICKS = battleGimmicks(LIGA ? 'liga' : '', id);
-  setBoss(id, B.name, B.team.map(s => s.species).join(', '), LIGA ? LEAGUE.gens : B.gens, maxTries(), B.duo);
+  setBoss(id, B.name, B.team.map(s => s.species).join(', '), LIGA ? LEAGUE.gens : B.gens, maxTries(), B.duo, B.team.filter(s => !s.item).map(s => s.species));
   const body = document.body;
   body.className = body.className.replace(/\bboss-\w+/g, '').trim();
   body.classList.add('boss-' + id);
@@ -188,7 +201,8 @@ function setOpponent(id) {
   document.querySelectorAll('.boss-name').forEach(e => (e.textContent = B.name));
   loadArenaBg(STAGE.bg);
   document.querySelectorAll('[data-i18n]').forEach(e => (e.innerHTML = T[e.dataset.i18n]));
-  $('#how').innerHTML = [RETO_ON && T.retoHow, ...T.how].filter(Boolean).map(h => `<li>${h}</li>`).join('');
+  // Con el reto del día, su explicación ya cuenta lo del equipo diario: fuera la primera línea, que repetía lo mismo.
+  $('#how').innerHTML = [RETO_ON && T.retoHow, ...(RETO_ON && !B.duo ? T.how.slice(1) : T.how)].filter(Boolean).map(h => `<li>${h}</li>`).join('');
 }
 setOpponent(LINEUP[round()]);
 document.documentElement.lang = LANG;
@@ -224,8 +238,6 @@ function showBanner() { return !DOUBLE && !REPLAY && !PRACTICE; }
   banner.innerHTML = `<span class="duo-faces">${duoTab.sprites.map(u => `<img src="${u}" alt="" width="40" height="40">`).join('')}</span><span>${SUNDAY ? T.sundayToday(name) : T.sundayNext(name)}</span>`;
   banner.classList.toggle('live', SUNDAY);
   banner.classList.toggle('locked', TABS_LOCKED);
-  $('#reto-soon').innerHTML = `<span class="duo-faces"><img src="${SD}sprites/trainers/${STAGES[retoBoss(RETO.from)].sprite}.png" alt="" width="40" height="40"></span><span>${T.retoSoon}</span>`;
-  $('#reto-soon').onclick = () => { sfx('click'); openNews(); };
 }
 { // centrar la pestaña activa sin mover la página
   const nav = $('#bosses'), on = $('.boss-tab.on');
@@ -420,13 +432,12 @@ function rematchCard() {
 function renderDraft() {
   const r = rec();
   $('#sunday-banner').hidden = !showBanner();
-  // Solo la víspera del estreno (el 4-11): aviso de que mañana llega el reto del día. Se puede borrar después.
-  $('#reto-soon').hidden = TODAY >= RETO.from || !!REPLAY || !!PRACTICE;
   $('#season').hidden = !SEASON || !!REPLAY;
   $('#draft').hidden = false;
   $('#battle').hidden = true;
   drawLineup();
-  $('.intro-text').innerHTML = LIGA ? T.leagueLead(round() + 1, B.name) : IS_RETO ? (PICKING ? T.retoLead8(B.name) : T.retoLead(B.name)) : PICKING ? T.lead8 : T.lead;
+  const archLine = ARCHIVE ? `<span class="arch-line">${DUEL ? T.duelLead(duelText(DUEL.won, DUEL.turns, DUEL.kos)) : T.archiveLead(dayNumber(ARCHIVE), fmtDay(ARCHIVE))}</span>` : '';
+  $('.intro-text').innerHTML = archLine + (LIGA ? T.leagueLead(round() + 1, B.name) : IS_RETO ? (PICKING ? T.retoLead8(B.name, SHE.has(OPP)) : T.retoLead(B.name, SHE.has(OPP))) : PICKING ? T.lead8 : T.lead);
   $('.party.mine h3').innerHTML = PICKING ? `${T.yourTeam} <small class="pick-count${r.picks.length === PICK.pick ? ' full' : ''}">${r.picks.length}/${PICK.pick}</small>` : T.yourTeam;
   $('#pool').replaceChildren(...POOL.map((set, i) => {
     const s = slot(set, 'button');
@@ -464,8 +475,11 @@ function renderDraft() {
   // Aviso de entrenamiento: tu equipo al azar (Brazal Recio) frente al rival entrenado al máximo (Brazal Firme). En la Liga,
   // desde el 6-11, tú también llegas entrenado al máximo.
   const trained = POOL.every(s => Object.values(s.evs).reduce((a, b) => a + b, 0) >= 508);
-  $('#train-you').innerHTML = `${itemIcon('Power Bracer')}<span><b>${trained ? T.trainBoss : T.trainYou}</b><small>${trained ? T.trainYouTipMax : POOL_DATE >= '2026-10-30' && POOL.every(s => !Object.values(s.evs).some(Boolean)) ? T.trainYouTipNone : POOL_DATE >= '2026-10-30' ? T.trainYouTipHalf : POOL_DATE >= '2026-10-24' ? T.trainYouTipFull : POOL_DATE >= '2026-10-18' ? T.trainYouTipIV : T.trainYouTip}</small></span>`;
+  const none = POOL_DATE >= '2026-10-30' && POOL.every(s => !Object.values(s.evs).some(Boolean));
+  $('#train-you').innerHTML = `${itemIcon('Power Bracer')}<span><b>${trained ? T.trainBoss : none ? T.trainYouNone : T.trainYou}</b><small>${trained ? T.trainYouTipMax : none ? T.trainYouTipNone : POOL_DATE >= '2026-10-30' ? T.trainYouTipHalf : POOL_DATE >= '2026-10-24' ? T.trainYouTipFull : POOL_DATE >= '2026-10-18' ? T.trainYouTipIV : T.trainYouTip}</small></span>`;
   $('#train-boss').innerHTML = `${itemIcon('Macho Brace')}<span><b>${T.trainBoss}</b><small>${T.trainBossTip}</small></span>`;
+  drawSpeeds(r);
+  drawIllusion(r);
   // Fichas desplegadas por defecto (estadísticas, habilidad y ataques): plegadas, mucha gente no veía los ataques hasta
   // perder el primer intento. Quien las pliegue, las sigue viendo compactas (sprite, tipos y objeto).
   const details = ls.get('redle:details') !== '0';
@@ -479,6 +493,34 @@ function renderDraft() {
   go.disabled = missing > 0;
   go.onclick = () => { if (missing) return; r.started = true; r.luck ||= newLuck(); save(); startBattle(true); };
 }
+
+// Orden de velocidad de los 12 (o 14) antes de empezar, como lo calcula cualquier jugador: con el Pañuelo Elegido y las
+// habilidades que doblan la Velocidad con el clima del día; con Espacio Raro, de más lento a más rápido.
+function drawSpeeds(r) {
+  const WEATHER_AB = {'Swift Swim': ['rain'], Chlorophyll: ['sun'], 'Sand Rush': ['sand'], 'Slush Rush': ['snow', 'hail']};
+  const weather = B.weather || (['sun', 'rain', 'sand', 'snow'].includes(RULE) ? RULE : ''), tr = RULE === 'trickroom';
+  const rows = [...POOL.map((s, i) => ({s, mine: true, bench: PICKING && r.picks.length >= PICK.pick && !r.picks.includes(i)})), ...B.team.map(s => ({s, mine: false}))].map(x => {
+    let v = finalStats(x.s).spe;
+    const notes = [];
+    if (x.s.item === 'Choice Scarf') { v = Math.floor(v * 1.5); notes.push(itemName(x.s.item)); }
+    if (weather && WEATHER_AB[x.s.ability]?.includes(weather)) { v *= 2; notes.push(abilityName(x.s.ability)); }
+    return {...x, v, notes};
+  }).sort((a, b) => (tr ? a.v - b.v : b.v - a.v));
+  $('#speeds summary').innerHTML = `⚡ ${T.speedTitle}${tr ? ` <small>${T.speedTR}</small>` : ''}`;
+  $('#speed-list').innerHTML = rows.map(x => `<li class="${x.mine ? 'me' : 'foe'}${x.bench ? ' bench' : ''}">${icon(x.s.species)}<span class="sp-name">${x.s.species}${x.notes.length ? `<small>${x.notes.join(' · ')}</small>` : ''}</span><em>${x.mine ? T.you : B.name}</em><b>${x.v}</b></li>`).join('');
+}
+// Ilusión (Zoroark): se disfraza del último de tu equipo, así que importa quién va al final. Aquí se ve y se cambia.
+function drawIllusion(r) {
+  const note = $('#illusion-note'), order = r.picks, zoro = order.find(i => POOL[i]?.ability === 'Illusion');
+  note.hidden = zoro === undefined || order.length < PICK.pick;
+  if (note.hidden) return;
+  const last = order[order.length - 1], keep = DOUBLE ? 2 : 1;
+  note.innerHTML = `${icon(POOL[zoro].species)}<span class="ill-text">${last === zoro ? T.illusionSelf(POOL[zoro].species) : T.illusionNote(POOL[zoro].species, POOL[last].species)}</span>
+    <span class="ill-pick">${order.slice(keep).filter(i => i !== zoro && i !== last).map(i => `<button type="button" data-i="${i}" title="${POOL[i].species}">${icon(POOL[i].species)}</button>`).join('')}</span>`;
+  note.querySelectorAll('button').forEach(b => { b.onclick = () => { sfx('click'); const i = +b.dataset.i; r.picks = [...r.picks.filter(j => j !== i), i]; save(); renderDraft(); }; });
+}
+function fmtDay(d) { return new Date(d + 'T12:00:00').toLocaleDateString(LANG, {day: 'numeric', month: 'long'}); }
+function duelText(won, turns, kos) { return won ? T.duelWon(turns) : T.duelLost(kos); }
 
 // ---------- combate ----------
 let battle, logIdx = 0, busy = false;
@@ -519,7 +561,7 @@ function resetView() {
 
 async function startBattle(isNew) {
   const r = rec();
-  $('#sunday-banner').hidden = $('#season').hidden = $('#reto-soon').hidden = true;
+  $('#sunday-banner').hidden = $('#season').hidden = true;
   $('#draft').hidden = true;
   $('#battle').hidden = false;
   setupFx($('.arena'));
@@ -560,6 +602,14 @@ async function choose(choice) {
 
 // Tocar el escenario o la caja de texto salta lo que queda de animación del turno.
 let skipping = false;
+// Teclado en el ordenador, como en Showdown: 1–4 para atacar y Espacio para saltar la animación del turno.
+document.addEventListener('keydown', e => {
+  if (e.ctrlKey || e.metaKey || e.altKey || $('#battle').hidden || document.querySelector('dialog[open]') || e.target.closest?.('input, textarea, select')) return;
+  if (/^[1-4]$/.test(e.key)) {
+    const b = [...document.querySelectorAll('#moves button.move')][+e.key - 1];
+    if (b && !b.disabled && !busy) { e.preventDefault(); b.click(); }
+  } else if (e.key === ' ' && busy) { e.preventDefault(); skipping = true; }
+});
 for (const s of ['.arena', '.textbox']) $(s).addEventListener('click', e => { if (busy && !e.target.closest('.hud, .weather-badge, .speed-btn')) skipping = true; });
 
 // Procesa líneas del log. En una repetición se puede pausar entre mensajes o pedir un salto de turno (`seek`):
@@ -1079,6 +1129,8 @@ function drawSide(side) {
   box.innerHTML = `${screens.join('')}<div class="hz-row">${imgs.join('')}</div>${tags.length ? `<div class="sc-tags">${tags.join('')}</div>` : ''}`;
 }
 
+// Bloqueado por un objeto Elección (Cinta, Gafas o Pañuelo): el ataque al que está atado, o nada.
+const lockOf = p => (p && p.volatiles.choicelock && dex.items.get(p.item).isChoice ? p.volatiles.choicelock.move : null);
 function drawHud(pos, dur = 0, fromHp) {
   const v = view[pos], side = pos.slice(0, 2), mine = side === 'p1', cls = mine ? 'me' : 'foe';
   if (!v?.species) return;
@@ -1108,7 +1160,10 @@ function drawHud(pos, dur = 0, fromHp) {
   animateBar(pos, fromHp != null ? Math.max(0, 100 * fromHp / v.maxhp) : pct, pct, dur, v.maxhp);
   const boosts = Object.entries(v.boosts).filter(([, n]) => n)
     .map(([s, n]) => `<span class="boost ${n > 0 ? 'up' : 'down'}">${T.statShort[s]} ${n > 0 ? '+' : ''}${n}</span>`).join('');
-  hud.querySelector('.status').innerHTML = (v.status ? `<span class="st st-${v.status}">${T.statusTag[v.status]}</span>` : '') + boosts;
+  // El candado sale en el tuyo siempre y en el del rival solo si ya se ha visto su objeto.
+  const bp = battle?.[side]?.active[pos[2] === 'b' ? 1 : 0], lock = bp?.name === v.name && (mine || dex.items.get(view.seen[v.name]?.item || '').isChoice) ? lockOf(bp) : null;
+  hud.querySelector('.status').innerHTML = (v.status ? `<span class="st st-${v.status}">${T.statusTag[v.status]}</span>` : '') + boosts
+    + (lock ? `<span class="st lock" title="${T.choiceLocked(itemName(bp.item), moveName(lock))}">🔒 ${moveName(lock)}</span>` : '');
   if (mine) lowHpAlarm(POS.some(p => p[1] === '1' && view[p].hp > 0 && view[p].hp / view[p].maxhp <= 0.2) && !battle?.ended);
   const out = faintedMarks(side, mine ? team() : B.team);
   $(`.balls.${cls}`).innerHTML = out.map(o => `<i class="${o ? 'out' : ''}"></i>`).join('');
@@ -1231,6 +1286,7 @@ function drawDoubleControls() {
   if (!req.forceSwitch) img(i ? 'p1b' : 'p1a').classList.add('acting');
   $('#prompt').textContent = revive ? T.revivePick : req.forceSwitch ? T.who : `${T.what(me.name)}${slots.length > 1 ? ` (${turnPicks.length + 1}/2)` : ''}`;
   switches.classList.toggle('revive', revive);
+  if (!req.forceSwitch && lockOf(me)) moves.append(el('p', 'lock-note', T.choiceLocked(itemName(me.item), moveName(lockOf(me)))));
   const back = () => {
     if (!turnPicks.length) return;
     const b = el('button', 'linklike undo-btn', T.undo);
@@ -1307,6 +1363,7 @@ function drawControls() {
   $('#prompt').textContent = revive ? T.revivePick : req.forceSwitch ? T.who : T.what(me.name);
   switches.classList.toggle('revive', revive);
   const r = req.active?.[0];
+  if (!req.forceSwitch && lockOf(me)) moves.append(el('p', 'lock-note', T.choiceLocked(itemName(me.item), moveName(lockOf(me)))));
   if (!req.forceSwitch) {
     const avail = GIMMICK_BTN.filter(([flag]) => r[flag]);
     if (gimmickOn && !avail.some(([, g]) => g === gimmickOn)) gimmickOn = '';
@@ -1637,6 +1694,7 @@ function retry() {
 // Qué práctica se ofrece al acabar: el mismo equipo siempre; uno aleatorio solo si ya ganaste el reto de hoy.
 function practiceOptions() {
   if (REPLAY) return [];
+  if (ARCHIVE) return [[T.archiveAgain, () => goArchive(ARCHIVE, DUEL && DUEL_RAW)], [T.archiveOther, openArchive]];
   if (REMATCH) return [[T.rematchAgain, goRematch]];
   const won = (PRACTICE ? dailyResult : store.days[TODAY]?.result) === 'win';
   const opts = [[T.retrySame, () => goPractice(TEAM)]];
@@ -1824,9 +1882,18 @@ const luckHtml = ({me, foe, verdict}) => `<div class="luck"><h3>${T.luckTitle}</
 function showResult() {
   const d = store.days[DATE], done = d?.closed ? d.result : null;
   $('#result-title').textContent = !done ? T.stats : LIGA ? (done === 'win' ? T.leagueWon : T.leagueLost(d.reached + 1)) : done === 'win' ? T.won : T.lost;
+  // Duelo: tu resultado frente al de tu amigo.
+  const duelHtml = () => {
+    const meWon = d.result === 'win', meKos = d.red.filter(a => !a).length;
+    const meBetter = meWon !== DUEL.won ? meWon : meWon ? d.turns < DUEL.turns : meKos > DUEL.kos;
+    const tie = meWon === DUEL.won && (meWon ? d.turns === DUEL.turns : meKos === DUEL.kos);
+    return `<div class="duel-vs"><p><b>${T.duelYou}:</b> ${duelText(meWon, d.turns, meKos)}</p><p><b>${T.duelFriend}:</b> ${duelText(DUEL.won, DUEL.turns, DUEL.kos)}</p>
+      <p class="duel-verdict">${tie ? T.duelTie : meBetter ? T.duelBeat : T.duelLose}</p></div>`;
+  };
   $('#result-body').innerHTML = !done ? '' : LIGA
     ? `<div class="lineup small-lineup">${LINEUP.map((id, i) => `<figure class="${d.rounds[i]?.result === 'win' ? 'beaten' : d.rounds[i]?.result === 'loss' ? 'lost' : ''}"><img src="${trainerImg(id)}" alt="" width="48" height="48"><figcaption><b>${BOSSES[id].name}</b></figcaption></figure>`).join('')}</div><p>${done === 'win' ? T.leagueWonSub : T.leagueLostSub}</p>`
     : `<div class="result-faces">${(B.trainers || [OPP]).map(t => `<img class="result-red ${done}" src="${trainerImg(t)}" alt="${B.name}" width="96" height="96">`).join('')}</div><p>${done === 'win' ? T.wonSub : T.lostSub}</p>${d.bestTry ? `<p class="best-try">${itemIcon('Gold Bottle Cap')}<span>${T.bestTryNote(d.bestTry, d.red.filter(a => !a).length)}</span></p>` : ''}`;
+  if (done && DUEL && !LIGA) $('#result-body').insertAdjacentHTML('beforeend', duelHtml());
   const s = store.stats, days = playStreak().n;
   const cells = LIGA
     ? [[s.played, T.played], [s.wins, T.champions], [`${s.bestRound || 0}/5`, T.bestRound], [days, T.playStreak]]
@@ -1863,6 +1930,27 @@ function showResult() {
       });
     }
     for (const [txt, fn] of others) add(txt, fn);
+    // Reta a un amigo: el mismo combate (equipo y dados) para ver quién lo hace mejor.
+    if (IS_RETO && battle?.ended && rec().luck && (DUEL || !PRACTICE)) {
+      const won = battle.winner === 'Tú', kos = battle.p2.pokemon.filter(p => p.fainted).length;
+      const link = `${location.origin}${location.pathname}?vs=${RETO.id}&archivo=${ARCHIVE || TODAY}&duelo=${rec().luck}-${DUEL ? DUEL.attempt : attempt()}-${won ? 1 : 0}-${battle.turn}-${kos}`;
+      const b = add(`⚔️ ${T.duelBtn}`, async () => {
+        const text = `${T.duelShare(B.name, duelText(won, battle.turn, kos))}\n${link}`;
+        try {
+          if (navigator.share && matchMedia('(pointer: coarse)').matches) await navigator.share({text});
+          else { await navigator.clipboard.writeText(text); b.textContent = T.duelCopied; }
+        } catch {}
+      });
+    }
+    if (battle?.ended) {
+      const b = add(`📋 ${T.copyLog}`, async () => {
+        const text = [...document.querySelectorAll('#log > *')].map(e => e.innerText.trim()).filter(Boolean).join('\n');
+        try { await navigator.clipboard.writeText(`Redle #${DAY} · ${B.name}\n${text}`); b.textContent = T.copied; } catch {}
+      });
+    }
+    if (IS_RETO && !REPLAY) add(`📚 ${T.archiveBtn}`, openArchive);
+    const pend = ls.get('redle:duelo');
+    if (IS_RETO && !PRACTICE && !REPLAY && pend && retoDone()) add(`⚔️ ${T.duelAccept}`, () => { try { localStorage.removeItem('redle:duelo'); } catch {} location.search = pend; });
     if (PRACTICE) add(T.backToday, goToday);
   }
   drawGlobal(done);
@@ -1903,8 +1991,8 @@ async function drawGlobal(done) {
 async function drawWins(box, today) {
   const ok = list => (list || []).filter(w => /^[\w-]{1,6000}$/.test(w.replay || ''));
   // En la revancha, las victorias de aquel domingo.
-  let wins = ok(today ?? await dailyWins(REMATCH ? LAST_SUNDAY : TODAY, MODE)), title = REMATCH ? T.rematchWins : LIGA ? T.winsTitleLiga : T.winsTitle;
-  if (!wins.length && !REMATCH) {
+  let wins = ok(today ?? await dailyWins(REMATCH ? LAST_SUNDAY : ARCHIVE || TODAY, MODE)), title = REMATCH ? T.rematchWins : ARCHIVE ? T.archiveWins : LIGA ? T.winsTitleLiga : T.winsTitle;
+  if (!wins.length && !REMATCH && !ARCHIVE) {
     wins = ok(await dailyWins(YESTERDAY, MODE));
     title = wins.length ? T.winsYesterday : '';
   }
@@ -1985,14 +2073,28 @@ function drawTrainer() {
   $('#nick').value = nick;
   $('#nick-msg').textContent = T.nickHint;
   $('#my-code').textContent = playerId();
+  $('#my-qr').innerHTML = qrSvg(`${location.origin}${location.pathname}?codigo=${playerId()}`); // escanéalo con el móvil
   $('#restore-code').value = '';
   $('#restore-msg').textContent = T.backupNote;
   $('#btn-share-card').textContent = T.shareCard;
   $('#btn-fame').textContent = T.fameTitle;
   $('#btn-dex').textContent = T.dexTitle;
+  $('#btn-archive').textContent = T.archiveTitle;
   $('#btn-copy-code').textContent = T.copy;
 }
 $('#btn-trainer').onclick = () => { drawTrainer(); $('#dlg-trainer').showModal(); };
+$('#btn-archive').onclick = () => openArchive();
+// Retos anteriores: todos los retos del día que ya pasaron, con lo que hiciste en cada uno. Se juegan como práctica.
+function openArchive() {
+  sfx('click');
+  const days = readJSON(keyOf(RETO.id)).days || {}, list = [];
+  for (let t = Date.parse(YESTERDAY + 'T12:00:00Z'); retoOpen(new Date(t).toISOString().slice(0, 10)); t -= 864e5) list.push(new Date(t).toISOString().slice(0, 10));
+  $('#archive-list').innerHTML = !retoDone() ? `<p class="arch-locked">${T.archiveLocked}</p>` : list.map(d => {
+    const boss = retoBoss(d), res = days[d]?.result;
+    return `<a class="arch ${res || ''}" href="?vs=${RETO.id}&archivo=${d}"><img src="${trainerImg(boss)}" alt="" width="48" height="48"><span><b>#${dayNumber(d)} · ${BOSSES[boss].name}</b><small>${fmtDay(d)}</small></span><em>${res === 'win' ? itemIcon('Poke Ball') : res === 'loss' ? '✗' : T.archiveNew}</em></a>`;
+  }).join('');
+  $('#dlg-archive').showModal();
+}
 $('#btn-fame').onclick = () => { sfx('click'); drawFame(); $('#dlg-fame').showModal(); };
 $('#btn-dex').onclick = () => { sfx('click'); drawDex(); $('#dlg-dex').showModal(); };
 $('#btn-share-card').onclick = async () => {
@@ -2286,7 +2388,7 @@ $('#btn-mute').onclick = () => {
 };
 
 // ---------- arranque ----------
-$('#day-num').textContent = REMATCH ? T.rematchBadge : PRACTICE ? T.practiceBadge : REPLAY ? '▶' : '#' + DAY;
+$('#day-num').textContent = REMATCH ? T.rematchBadge : ARCHIVE ? '#' + dayNumber(ARCHIVE) : PRACTICE ? T.practiceBadge : REPLAY ? '▶' : '#' + DAY;
 // La frase del día, la misma para todo el mundo. Los domingos avisa de los dobles; en temporada, se turna con la suya.
 $('#splash').textContent = SUNDAY ? T.splashSunday : SEASON && DAY % 2 ? T.season[SEASON.id][1] : T.splash[DAY * 7 % T.splash.length];
 if (SEASON) {
@@ -2321,6 +2423,11 @@ syncProgress().catch(() => {});
 loadLetters();
 drawPush();
 pushRefresh(LANG);
+// Código de entrenador desde el QR de otro dispositivo: se abre la tarjeta con el código puesto (recuperar pide confirmar).
+const qrCode = (params.get('codigo') || '').toLowerCase();
+if (params.has('codigo')) history.replaceState(null, '', location.pathname + (vs ? `?vs=${MODE}` : ''));
+if (UUID_RE.test(qrCode) && qrCode !== playerId()) { drawTrainer(); $('#restore-code').value = qrCode; $('#restore-msg').textContent = T.codeFromQr; $('#dlg-trainer').showModal(); }
+if (DUEL_RAW && !ARCHIVE && IS_RETO && !REPLAY) toast(T.duelLater);
 // Etiquetas accesibles de los botones de iconos y fin de la pantalla de carga.
 for (const [id, key] of [['btn-help', 'aHelp'], ['btn-settings', 'settings'], ['btn-mute', 'aSound'], ['btn-stats', 'stats'], ['btn-news-top', 'mailboxTitle']]) $('#' + id).setAttribute('aria-label', T[key]);
 $('#loading').remove();

@@ -4,13 +4,28 @@
 // verá un punto rojo junto al enlace hasta que abra la lista.
 export const NEWS = [
   {
+    id: 26, date: '2026-11-29',
+    es: ['📚 <b>Retos anteriores</b>: juega cualquier reto del día que ya pasó, con su campeón, su equipo y su regla, como práctica (no cuenta para tu racha). Están en tu tarjeta de entrenador y al terminar el reto de hoy.',
+      '⚔️ <b>Reta a un amigo</b>: al acabar el reto, comparte un enlace con el mismo combate, el mismo equipo y la misma suerte que tuviste. Tu amigo lo juega y al final veis quién lo hizo mejor.',
+      '⚡ <b>Orden de velocidad</b> antes de empezar: los 12 Pokémon del más rápido al más lento, contando el Pañuelo Elegido, el clima y Espacio Raro.',
+      '🔒 Cuando un objeto Elección bloquea a un Pokémon en un ataque, ahora se ve en su marcador. Y si llevas a <b>Zoroark</b>, puedes elegir de quién se disfraza (el último de tu equipo).',
+      '📱 En la tarjeta de entrenador, un <b>QR</b> con tu código: escanéalo con el móvil para llevarte tu progreso. Y al acabar, puedes <b>copiar el registro</b> del combate para comentarlo en Discord.'],
+    en: ['📚 <b>Past challenges</b>: play any daily challenge that has already gone by, with its champion, team and rule, as practice (it doesn\'t count for your streak). They\'re on your trainer card and after today\'s challenge.',
+      '⚔️ <b>Challenge a friend</b>: after the challenge, share a link with the same battle, the same team and the same luck you had. Your friend plays it and at the end you see who did better.',
+      '⚡ <b>Speed order</b> before the battle: all 12 Pokémon from fastest to slowest, counting Choice Scarf, the weather and Trick Room.',
+      '🔒 When a Choice item locks a Pokémon into a move, it now shows on its HP bar. And if you have <b>Zoroark</b>, you can choose who it disguises itself as (the last of your team).',
+      '📱 On your trainer card, a <b>QR code</b> with your code: scan it with your phone to take your progress with you. And after a battle you can <b>copy the battle log</b> to talk about it on Discord.'],
+  },
+  {
     id: 25, date: '2026-11-29',
     es: ['🎨 <b>Combates más bonitos</b>: todos los Pokémon <b>animados</b>, con los sprites de píxel de Blanco y Negro, más grandes y sobre sus bases como en los juegos de DS. En el ordenador, el combate y los ataques van lado a lado, todo en una pantalla, como en Showdown. Los botones de ataque, como los del juego: nombre, tipo y PP (los detalles, en «Detalles de los ataques»). Y <b>Espacio Raro, Gravedad y los campos</b> se ven nuevos: Espacio Raro y Gravedad muestran su caja de rejilla, como en Showdown, con el suelo en la misma diagonal que tus Pokémon y los del rival; y cada campo tiñe el escenario con sus partículas. Si coinciden varios, se ven todos. Gracias por la crítica.',
 '🛡️ <b>¡Llega Ghetsis, el líder del Equipo Plasma!</b> Desde el 30 de noviembre te espera en el Castillo de N con su equipo de Blanco y Negro: Cofagrigus, Bouffalant, Seismitoad, Bisharp, Eelektross e Hydreigon. Se estrena como reto del día, entra en la rotación con el resto de campeones, tiene su pestaña y su medalla. Gracias a quien lo pidió.',
-      'Los <b>Combates Dobles del domingo</b>, un pelín más fáciles: desde el 6 de diciembre tus Pokémon llegan con algo de entrenamiento (128 EVs repartidos al azar).'],
+      'Los <b>Combates Dobles del domingo</b>, un pelín más fáciles: desde el 6 de diciembre tus Pokémon llegan con algo de entrenamiento (128 EVs repartidos al azar).',
+      '⌨️ En el ordenador, <b>atajos de teclado</b>: 1–4 para atacar y Espacio para saltar la animación. Y textos más claros: qué Pokémon del rival van sin objeto a propósito, y que los tuyos llegan con naturaleza al azar.'],
     en: ['🎨 <b>Prettier battles</b>: every Pokémon is now <b>animated</b>, with Black and White pixel sprites, bigger and standing on their bases like in the DS games. On computers, the battle and your moves sit side by side, all on one screen, like on Showdown. And the move buttons look like the game\'s: name, type and PP (the details are under "Move details"). And <b>Trick Room, Gravity and terrains</b> look new: Trick Room and Gravity show their grid room, like on Showdown, with the floor on the same diagonal as your Pokémon and the rival\'s; and each terrain tints the stage with its own particles. If several are active, you see them all. Thanks for the honest feedback.',
       '🛡️ <b>Ghetsis, leader of Team Plasma, is here!</b> From November 30 he awaits you at N\'s Castle with his Black and White team: Cofagrigus, Bouffalant, Seismitoad, Bisharp, Eelektross and Hydreigon. He debuts as the daily challenge, joins the rotation with the other champions, and has his own tab and medal. Thanks to whoever asked for him.',
-      '<b>Sunday Double Battles</b> get a little easier: from December 6 your Pokémon arrive with some training (128 EVs spread at random).'],
+      '<b>Sunday Double Battles</b> get a little easier: from December 6 your Pokémon arrive with some training (128 EVs spread at random).',
+      '⌨️ On computers, <b>keyboard shortcuts</b>: 1–4 to attack and Space to skip the animation. And clearer texts: which of the rival\'s Pokémon hold no item on purpose, and that yours come with a random nature.'],
   },
   {
     id: 24, date: '2026-11-28',
