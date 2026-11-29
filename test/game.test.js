@@ -377,9 +377,9 @@ test('desde el 6-11: contra cada campeón, 8 sin EVs para elegir (con los 6 equi
   assert.ok(leaguePool('2026-11-06').every(s => evs(s) === 508 && s.evs.spe === 252));
 });
 
-test('IA por fecha: 3 hasta el 5-11, 5 el 6-11, 6 (sin regalar turnos con Hiperrayo) desde el 7-11 y 7 (Ilusión) desde el 22-11', () => {
+test('IA por fecha: 3 hasta el 5-11, 5 el 6-11, 6 desde el 7-11, 7 (Ilusión) desde el 22-11 y 8 (Galvanizado y compañía) desde el 29-11', () => {
   const v = date => newBattle(date, dailyPool(date, 'red'), 'red', 'none').aiV;
-  assert.deepEqual(['2026-11-05', '2026-11-06', '2026-11-07', '2026-11-21', '2026-11-22', '2026-12-01'].map(v), [3, 5, 6, 6, 7, 7]);
+  assert.deepEqual(['2026-11-05', '2026-11-06', '2026-11-07', '2026-11-21', '2026-11-22', '2026-11-28', '2026-11-29'].map(v), [3, 5, 6, 6, 7, 7, 8]);
 });
 
 test('desde la IA 7, Ilusión engaña a la IA: ve los tipos del disfraz y después todo queda como estaba', async () => {
@@ -424,4 +424,42 @@ test('desde el 13-11 cada turno tiene su propia suerte, y los críticos y las ti
   assert.ok(crits > 0, 'sigue habiendo golpes críticos');
   for (let i = 0; i < 20; i++) rolls.add(newBattle(`${date}~${i}`, team, 'blue').randomizer(100));
   assert.ok(rolls.size > 1, 'el daño sigue variando entre el 85 y el 100 %');
+});
+
+test('desde el 28-11 cada combate trae sus dados: misma suerte = mismo combate, otra suerte = otro combate', () => {
+  const date = '2026-11-28', team = dailyPool(date, 'leon').slice(0, 6);
+  const run = luck => {
+    const b = newBattle(date, team, 'leon', undefined, luck), ch = [];
+    play(b, null);
+    while (!b.ended && ch.length < 300) { const c = aiChoice(b, 'p1') || 'default'; play(b, c); ch.push(c); }
+    return {b, ch};
+  };
+  const strip = log => log.filter(l => !l.startsWith('|t:|')).join('\n');
+  const a = run('abc123'), again = replay(date, team, a.ch, 'leon', undefined, 'abc123');
+  assert.equal(strip(again.log), strip(a.b.log), 'con sus dados, la repetición sale igual');
+  const logs = new Set(['k1', 'k2', 'k3', 'k4'].map(l => strip(run(l).b.log)));
+  assert.ok(logs.size > 1, 'con otros dados, el combate cambia');
+  assert.equal(strip(replay(date, team, run().ch, 'leon').log), strip(run().b.log), 'sin dados, la semilla del día de siempre');
+});
+
+test('Ghetsis llega el 30-11: antes no existe para la Liga ni el reto (todo lo anterior se reproduce igual)', async () => {
+  const {bossIds, bossOpen} = await import('../src/game.js');
+  assert.ok(!bossOpen('ghetsis', '2026-11-29') && bossOpen('ghetsis', '2026-11-30'));
+  assert.equal(bossIds('2026-11-29').length, 8);
+  assert.ok(!['2026-11-05', '2026-11-20', '2026-11-29'].some(d => leagueLineup(d).includes('ghetsis')));
+  assert.equal(leagueLineup('2026-11-20').join(), 'red,lance,iris,steven,blue');
+  assert.deepEqual(['2026-11-28', '2026-11-29', '2026-11-30', '2026-12-01', '2026-12-09'].map(retoBoss), ['iris', 'red', 'ghetsis', 'cynthia', 'ghetsis']);
+  // Su equipo, tal cual en Blanco y Negro, y un combate completo que se reproduce.
+  assert.deepEqual(BOSSES.ghetsis.team.map(s => s.species), ['Cofagrigus', 'Bouffalant', 'Seismitoad', 'Bisharp', 'Eelektross', 'Hydreigon']);
+  const date = '2026-11-30', team = retoPool(date, 'ghetsis'), b = newBattle(`reto-${date}`, team, 'ghetsis', undefined, 'g1'), ch = [];
+  play(b, null);
+  while (!b.ended && ch.length < 300) { const c = aiChoice(b, 'p1') || 'default'; play(b, c); ch.push(c); }
+  assert.ok(b.ended);
+  assert.equal(replay(`reto-${date}`, team, ch, 'ghetsis', undefined, 'g1').turn, b.turn);
+});
+
+test('dobles: sin EVs del 8-11 al 29-11 y 128 al azar desde el 6-12', () => {
+  const evs = date => dailyPool(date, 'dobles').map(s => Object.values(s.evs).reduce((a, b) => a + b, 0));
+  assert.ok(evs('2026-11-29').every(n => n === 0));
+  assert.ok(evs('2026-12-06').every(n => n === 128));
 });

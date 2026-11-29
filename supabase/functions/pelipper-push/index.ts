@@ -14,15 +14,18 @@ const rpc = async (name: string, body: Record<string, unknown>) => {
 
 // El reto de hoy, igual que src/game.js (today, dayNumber, retoBoss, doublesOpen). Si cambia allí, cambiarlo aquí.
 const RETO_ORDER = ['red', 'cynthia', 'lance', 'wallace', 'leon', 'blue', 'steven', 'iris'];
-const NAMES: Record<string, string> = {red: 'Red', cynthia: 'Cynthia', lance: 'Lance', wallace: 'Wallace', leon: 'Leon', blue: 'Blue', steven: 'Steven', iris: 'Iris'};
+// Desde el 30-11-2026, 9 rivales con Ghetsis (RETO_ORDER_9 en game.js).
+const RETO_ORDER_9 = ['ghetsis', 'cynthia', 'lance', 'wallace', 'leon', 'blue', 'steven', 'iris', 'red'];
+const NAMES: Record<string, string> = {red: 'Red', cynthia: 'Cynthia', lance: 'Lance', wallace: 'Wallace', leon: 'Leon', blue: 'Blue', steven: 'Steven', iris: 'Iris', ghetsis: 'Ghetsis'};
 const dayNumber = (d: string) => Math.round((Date.parse(d + 'T00:00:00Z') - Date.UTC(2026, 9, 12)) / 864e5) + 1;
+const wheel = (order: string[], n: number, from: string) => order[((n - dayNumber(from)) % order.length + order.length) % order.length];
 function todayMessage(lang: string) {
   const date = new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Madrid'}).format(new Date());
-  const n = dayNumber(date), id = RETO_ORDER[((n - dayNumber('2026-11-05')) % 8 + 8) % 8], name = NAMES[id];
+  const n = dayNumber(date), id = date >= '2026-11-30' ? wheel(RETO_ORDER_9, n, '2026-11-30') : wheel(RETO_ORDER, n, '2026-11-05'), name = NAMES[id];
   const her = id === 'cynthia' || id === 'iris', sunday = new Date(date + 'T12:00:00Z').getUTCDay() === 0;
   return lang === 'es'
-    ? {title: '✉️ ¡Correo urgente de Pelipper!', body: `Reto del día #${n}: ${name} te espera. Mismo combate para todo el mundo, ¿podrás con ${her ? 'ella' : 'él'}?${sunday ? ' ¡Y hoy hay Combate Doble!' : ''}`}
-    : {title: '✉️ Urgent mail from Pelipper!', body: `Daily challenge #${n}: ${name} awaits. Same battle for everyone. Can you beat ${her ? 'her' : 'him'}?${sunday ? ' And it\'s Double Battle day!' : ''}`};
+    ? {title: '✉️ ¡Correo urgente de Pelipper!', body: `Reto del día #${n}: ${name} te espera. El mismo equipo para todo el mundo, ¿podrás con ${her ? 'ella' : 'él'}?${sunday ? ' ¡Y hoy hay Combate Doble!' : ''}`}
+    : {title: '✉️ Urgent mail from Pelipper!', body: `Daily challenge #${n}: ${name} awaits. Same team for everyone. Can you beat ${her ? 'her' : 'him'}?${sunday ? ' And it\'s Double Battle day!' : ''}`};
 }
 
 Deno.serve(async req => {

@@ -2,7 +2,7 @@
 // resultado, repeticiones compartibles y ajustes.
 import {Dex} from '@pkmn/sim';
 import {Sprites, Icons} from '@pkmn/img';
-import {today, msToNext, dayNumber, dailyPool, leaguePool, leagueLineup, ruleFor, battleGimmicks, teamOf, BOSSES, LEAGUE, DOUBLES, duoOf, nextSunday, doublesOpen, poolOf, pokedexList, play, replay, typeMultiplier, RETO, retoOpen, retoBoss, retoPool, bossPool, PICK, turnLuck} from './game.js';
+import {today, msToNext, dayNumber, dailyPool, leaguePool, leagueLineup, ruleFor, battleGimmicks, teamOf, BOSSES, LEAGUE, DOUBLES, duoOf, nextSunday, doublesOpen, poolOf, pokedexList, play, replay, typeMultiplier, RETO, retoOpen, retoBoss, retoPool, bossPool, PICK, turnLuck, moveType, bossOpen} from './game.js';
 import {SEASONS, seasonOf, seasonDaysLeft} from './seasons.js';
 import {T, LANG, setLang, setBoss, ruleHtml, typeName, moveName, itemName, abilityName, moveDesc, abilityDesc, itemDesc, loadDescs, itemIcon, FIELD_ICON, FIELD_INFO, RULE_TEXT, RULE_ICON} from './i18n.js';
 import {audio, setMusic, setSfx, playMusic, jingle, sfx, cry, lowHpAlarm, setTension} from './audio.js';
@@ -19,19 +19,22 @@ const ls = {get: k => { try { return localStorage.getItem(k); } catch { return n
 const toID = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
 
 // ---------- ambientación de cada rival ----------
-// era: carpeta de sprites de Showdown del juego del rival. colors: cabecera, cabecera oscura, y degradado/borde de las fichas de su equipo.
+// era: carpeta de sprites de Showdown. Desde el 29-11-2026 todos animados: los de píxel de Blanco y Negro (gen5ani; los
+// pocos Pokémon de Gen 9 sin animación salen quietos) y los 3D (ani) para Leon, la Liga y los dobles. colors: cabecera, cabecera oscura, y degradado/borde de las fichas de su equipo.
 const SD = 'https://play.pokemonshowdown.com/', G6 = SD + 'sprites/gen6bgs/';
 // Los dobles toman el escenario del primer entrenador y la música de los dos, con el color del evento.
 const duoStage = ({trainers: [a, b]}) => ({...STAGES[a], era: 'ani', emoji: STAGES[a].emoji + STAGES[b].emoji,
   music: [...new Set([...STAGES[a].music, ...STAGES[b].music])], colors: ['#6b3fc4', '#2a1763', '#d9c2fb', '#5c36a8', '#241353']});
 const STAGES = {
-  blue: {era: 'gen4', sprite: 'blue', emoji: '🌿', bg: G6 + 'bg-city.jpg', music: ['bw2-kanto-gym-leader', 'hgss-kanto-trainer', 'xy-rival'], colors: ['#2f7de1', '#163f80', '#7fb4f0', '#2a64b8', '#123a73']},
-  red: {era: 'gen4', sprite: 'red', emoji: '⛰️', bg: SD + 'fx/bg-icecave.png', music: ['hgss-kanto-trainer', 'bw2-kanto-gym-leader', 'hgss-johto-trainer']},
-  lance: {era: 'gen4', sprite: 'lance', emoji: '🐉', bg: G6 + 'bg-skypillar.jpg', music: ['hgss-johto-trainer', 'spl-elite4', 'hgss-kanto-trainer'], colors: ['#c43a22', '#6e1a0e', '#f09a7f', '#b23a24', '#5e140c']},
-  steven: {era: 'gen3', sprite: 'steven', emoji: '💎', bg: G6 + 'bg-earthycave.jpg', music: ['oras-rival', 'spl-elite4', 'oras-trainer'], colors: ['#5d6f8f', '#2b3550', '#a9b8d4', '#56688c', '#27324a']},
-  wallace: {era: 'gen3', sprite: 'wallace', emoji: '🌊', bg: G6 + 'bg-leaderwallace.jpg', music: ['oras-trainer', 'oras-rival', 'spl-elite4'], colors: ['#1d9fcb', '#0b5a78', '#86dcf2', '#1c88b2', '#0a4a63']},
-  cynthia: {era: 'gen4', sprite: 'cynthia', emoji: '👑', bg: G6 + 'bg-elite4drake.jpg', music: ['dpp-rival', 'spl-elite4', 'dpp-trainer']},
+  blue: {era: 'gen5ani', sprite: 'blue', emoji: '🌿', bg: G6 + 'bg-city.jpg', music: ['bw2-kanto-gym-leader', 'hgss-kanto-trainer', 'xy-rival'], colors: ['#2f7de1', '#163f80', '#7fb4f0', '#2a64b8', '#123a73']},
+  red: {era: 'gen5ani', sprite: 'red', emoji: '⛰️', bg: SD + 'fx/bg-icecave.png', music: ['hgss-kanto-trainer', 'bw2-kanto-gym-leader', 'hgss-johto-trainer']},
+  lance: {era: 'gen5ani', sprite: 'lance', emoji: '🐉', bg: G6 + 'bg-skypillar.jpg', music: ['hgss-johto-trainer', 'spl-elite4', 'hgss-kanto-trainer'], colors: ['#c43a22', '#6e1a0e', '#f09a7f', '#b23a24', '#5e140c']},
+  steven: {era: 'gen5ani', sprite: 'steven', emoji: '💎', bg: G6 + 'bg-earthycave.jpg', music: ['oras-rival', 'spl-elite4', 'oras-trainer'], colors: ['#5d6f8f', '#2b3550', '#a9b8d4', '#56688c', '#27324a']},
+  wallace: {era: 'gen5ani', sprite: 'wallace', emoji: '🌊', bg: G6 + 'bg-leaderwallace.jpg', music: ['oras-trainer', 'oras-rival', 'spl-elite4'], colors: ['#1d9fcb', '#0b5a78', '#86dcf2', '#1c88b2', '#0a4a63']},
+  cynthia: {era: 'gen5ani', sprite: 'cynthia', emoji: '👑', bg: G6 + 'bg-elite4drake.jpg', music: ['dpp-rival', 'spl-elite4', 'dpp-trainer']},
   iris: {era: 'gen5ani', sprite: 'iris', emoji: '🐲', bg: G6 + 'bg-forest.jpg', music: ['bw2-rival', 'bw-rival', 'bw2-homika-dogars', 'bw-subway-trainer'], colors: ['#9046cf', '#4d1d7c', '#d4a8f3', '#8140b6', '#43186b']},
+  // Ghetsis: el Castillo de N (la biblioteca de Showdown es lo más parecido a sus salas), con los colores del Equipo Plasma.
+  ghetsis: {era: 'gen5ani', sprite: 'ghetsis', emoji: '🛡️', bg: G6 + 'bg-library.jpg', music: ['bw-trainer', 'bw-subway-trainer', 'bw2-homika-dogars'], colors: ['#3b4d8c', '#19224f', '#a7b4ec', '#34468a', '#151c45']},
   leon: {era: 'ani', sprite: 'leon', emoji: '🔥', bg: G6 + 'bg-darkcity.jpg', music: ['sm-rival', 'xy-rival', 'sm-trainer', 'xy-trainer'], colors: ['#b5142f', '#560715', '#f2c54a', '#a8122b', '#4a0612']},
 };
 const keyOf = mode => `redle:v11:${mode}`;
@@ -57,7 +60,7 @@ function parseReplay(hash) {
   try {
     const raw = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')))));
     const mode = String(raw.m), date = String(raw.d), round = raw.r | 0, picks = raw.p, tokens = String(raw.c).split('.');
-    if (mode !== 'liga' && mode !== DOUBLES.id && mode !== RETO.id && !BOSSES[mode]) return null;
+    if (mode !== 'liga' && mode !== DOUBLES.id && mode !== RETO.id && !bossOpen(mode, String(raw.d))) return null;
     if (mode === RETO.id && !retoOpen(date)) return null;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > TODAY) return null; // nunca combates de días futuros
     if (round < 0 || round >= LEAGUE.rounds || (mode !== 'liga' && round)) return null;
@@ -73,7 +76,9 @@ function parseReplay(hash) {
     const choices = tokens.map(t => t.split('+').map(unpack).join(', '));
     const attempt = raw.a | 0 || 1;
     if (attempt < 1 || attempt > 3 || mode === 'liga' && attempt > 1) return null;
-    return {mode, date, round, attempt, picks: picks.map(Number), choices};
+    const luck = raw.l === undefined ? undefined : /^[a-z0-9]{1,16}$/.test(raw.l) ? raw.l : null;
+    if (luck === null) return null;
+    return {mode, date, round, attempt, picks: picks.map(Number), choices, luck};
   } catch { return null; }
 }
 const REPLAY = parseReplay(location.hash);
@@ -87,7 +92,7 @@ const RETO_ON = retoOpen(TODAY), RETO_BOSS = RETO_ON ? retoBoss(TODAY) : null;
 // Basta con haber terminado un intento (ganado o perdido): obligar a gastar los 3 con un equipo difícil echaba a la gente.
 const retoDone = () => { const d = readJSON(keyOf(RETO.id)).days?.[TODAY]; return !!(d?.closed || d?.result || (d?.attempt || 1) > 1); };
 const vs = params.get('vs');
-const asked = REPLAY ? REPLAY.mode : vs === 'liga' || vs === DOUBLES.id || BOSSES[vs] || vs === RETO.id && RETO_ON ? vs : RETO_ON ? RETO.id : 'red';
+const asked = REPLAY ? REPLAY.mode : vs === 'liga' || vs === DOUBLES.id || bossOpen(vs, TODAY) || vs === RETO.id && RETO_ON ? vs : RETO_ON ? RETO.id : 'red';
 const GATED = RETO_ON && !REPLAY && asked !== RETO.id && (asked === RETO_BOSS || !retoDone() && !params.has('practica'));
 const MODE = GATED ? RETO.id : asked;
 if (GATED && vs) history.replaceState(null, '', `${location.pathname}?vs=${RETO.id}`);
@@ -117,6 +122,9 @@ const POOL = LIGA ? leaguePool(POOL_DATE) : IS_RETO ? retoPool(POOL_DATE, LINEUP
 // Te tocan 8 y eliges 6 (contra cada campeón desde el 6-11; el reto, solo el día del estreno): se eligen a mano y en orden.
 const PICKING = POOL.length > PICK.pick;
 const rand = () => Math.random().toString(36).slice(2, 8);
+// Los dados de un combate: al azar, nuevos cada vez que empieza uno (desde el 28-11-2026). Se guardan con la partida y
+// van en las repeticiones, así que todo se sigue reproduciendo igual. Sin ellos (partidas de antes), la semilla del día.
+const newLuck = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), n => (n % 36).toString(36)).join('');
 const goPractice = (team, ronda) => { location.search = `?vs=${MODE}&practica=${rand()}&equipo=${team}${ronda ? `&ronda=${ronda}` : ''}`; };
 const goRematch = () => { location.search = `?vs=${DOUBLES.id}&revancha=${rand()}`; };
 const goToday = () => { location.href = `${location.pathname}?vs=${MODE}`; };
@@ -131,7 +139,7 @@ const defaultPicks = () => (PICKING ? [] : POOL.map((_, i) => i));
 const day = () => store.days[DATE] ||= LIGA ? {round: START_ROUND, rounds: []} : {picks: defaultPicks(), choices: []};
 const round = () => LIGA ? day().round : 0;
 const rec = () => LIGA ? (day().rounds[day().round] ||= {picks: defaultPicks(), choices: []}) : day();
-if (REPLAY) Object.assign(LIGA ? (day().round = REPLAY.round, rec()) : day(), {picks: REPLAY.picks, choices: [], started: true});
+if (REPLAY) Object.assign(LIGA ? (day().round = REPLAY.round, rec()) : day(), {picks: REPLAY.picks, choices: [], started: true, luck: REPLAY.luck});
 // Intentos por día contra un rival (desde el 24-10-2026): 3, como en Wordle; gana el intento en que ganes. La Liga,
 // uno (ya son 5 combates seguidos). Cada intento tiene su propia semilla, para que no se repita todo igual.
 const TRIES_FROM = '2026-10-24';
@@ -196,7 +204,7 @@ const markOf = id => {
 };
 const SUNDAY = doublesOpen(TODAY), NEXT_DUO = duoOf(TODAY);
 const duoTab = {id: DOUBLES.id, name: T.doublesTab, sprites: NEXT_DUO.trainers.map(t => `${SD}sprites/trainers/${STAGES[t].sprite}.png`)};
-const tabs = [...Object.values(BOSSES).filter(b => b.id !== RETO_BOSS).map(b => ({id: b.id, name: b.name, img: `${SD}sprites/trainers/${STAGES[b.id].sprite}.png`})), {id: 'liga', name: T.league, img: ''}];
+const tabs = [...Object.values(BOSSES).filter(b => b.id !== RETO_BOSS && bossOpen(b.id, TODAY)).map(b => ({id: b.id, name: b.name, img: `${SD}sprites/trainers/${STAGES[b.id].sprite}.png`})), {id: 'liga', name: T.league, img: ''}];
 tabs.splice(SUNDAY ? 0 : tabs.length, 0, duoTab); // el domingo, la primera
 // El reto del día va el primero, con su rival; hasta terminarlo, el resto tiene candado (y un toque explica por qué).
 if (RETO_ON) tabs.unshift({id: RETO.id, name: T.retoTab, img: `${SD}sprites/trainers/${STAGES[RETO_BOSS].sprite}.png`, sub: BOSSES[RETO_BOSS].name});
@@ -469,7 +477,7 @@ function renderDraft() {
   const go = $('#btn-go'), missing = PICKING ? PICK.pick - r.picks.length : 0;
   go.querySelector('.txt').textContent = missing ? T.retoPickMore(missing) : T.go;
   go.disabled = missing > 0;
-  go.onclick = () => { if (missing) return; r.started = true; save(); startBattle(true); };
+  go.onclick = () => { if (missing) return; r.started = true; r.luck ||= newLuck(); save(); startBattle(true); };
 }
 
 // ---------- combate ----------
@@ -515,7 +523,7 @@ async function startBattle(isNew) {
   $('#draft').hidden = true;
   $('#battle').hidden = false;
   setupFx($('.arena'));
-  battle = replay(battleKey(), team(), REPLAY ? REPLAY.choices : r.choices, OPP, RULE);
+  battle = replay(battleKey(), team(), REPLAY ? REPLAY.choices : r.choices, OPP, RULE, REPLAY ? REPLAY.luck : r.luck);
   $('#replay-banner').hidden = !REPLAY;
   drawLeagueBar();
   watching = !!REPLAY;
@@ -848,6 +856,9 @@ async function step([cmd, a = '', b = '', c = '', ...rest], animate) {
       const rest = view.field.filter(f => f !== id && !(cmd === '-fieldstart' && id.endsWith('Terrain') && f.endsWith('Terrain')));
       view.field = cmd === '-fieldstart' ? [...rest, id] : rest;
       drawWeather();
+      // Al llegar Espacio Raro o Gravedad, su animación de entrada (un destello o un golpe hacia abajo), una vez.
+      const pop = cmd === '-fieldstart' && animate && {'Trick Room': 'tr-in', Gravity: 'grav-in'}[id];
+      if (pop) { const ar = $('.arena'); ar.classList.remove(pop); void ar.offsetWidth; ar.classList.add(pop); setTimeout(() => ar.classList.remove(pop), 1200); }
       return cmd === '-fieldstart' && T.fieldStart[id] ? say(T.fieldStart[id], animate, 'eff') : null;
     }
     case '-prepare': // primer turno de Rayo Solar, Vuelo, Excavar… Los que se esconden desaparecen del campo.
@@ -943,6 +954,8 @@ async function step([cmd, a = '', b = '', c = '', ...rest], animate) {
       if (b.includes('Encore')) return say(T.encored(who(a)), animate, cls);
       if (b.includes('Yawn')) return say(T.drowsy(who(a)), animate, cls);
       if (/^perish\d/.test(b) && !tags.includes('[silent]')) return say(T.perish(who(a), b.slice(6)), animate, cls);
+      // Supremo Soberano (Kingambit): al salir, +10 % de potencia por cada compañero debilitado hasta ese momento.
+      if (/^fallen[1-5]$/.test(b)) { if (animate) sfx('boost'); return say(T.overlord(who(a), 10 * +b.slice(6)), animate, cls); }
       // Absorbe Fuego: el ataque de Fuego no le hace nada y potencia los suyos (antes no salía ningún mensaje).
       if (b === 'ability: Flash Fire') { if (animate) sfx('boost'); return say(T.flashFire(who(a)), animate, cls); }
       return;
@@ -1017,13 +1030,18 @@ function animateBar(side, fromPct, toPct, dur, maxhp) {
 // Como en Showdown: cada clima y cada campo tiñe el escenario con su imagen de efectos.
 const WEATHER_BG = {SunnyDay: 'weather-sunnyday.jpg', RainDance: 'weather-raindance.jpg', Sandstorm: 'weather-sandstorm.png',
   Hail: 'weather-hail.png', Snowscape: 'weather-hail.png', Snow: 'weather-hail.png'};
-const FIELD_BG = {'Electric Terrain': 'weather-electricterrain.png', 'Grassy Terrain': 'weather-grassyterrain.png',
-  'Misty Terrain': 'weather-mistyterrain.png', 'Psychic Terrain': 'weather-psychicterrain.png', 'Trick Room': 'weather-trickroom.png', Gravity: 'weather-gravity.png'};
+// Campos y efectos sobre todo el escenario, en capas que se pueden juntar (ver "campos y efectos" en style.css): el campo
+// (color y partículas) y la caja de Espacio Raro o Gravedad: la imagen de Showdown colocada como en Showdown, con su
+// suelo en la diagonal que va de tu Pokémon al del rival (ver .fx-room en style.css). Antes era esa imagen estirada sobre
+// todo el escenario y transparente, y no cuadraba con nada.
+const TERRAIN_FX = {'Electric Terrain': 'electric', 'Grassy Terrain': 'grassy', 'Misty Terrain': 'misty', 'Psychic Terrain': 'psychic'};
 const layer = (sel, file) => { $(sel).style.backgroundImage = file ? `url(${SD}fx/${file})` : ''; $(sel).classList.toggle('on', !!file); };
 function drawWeather() {
   $('.arena').classList.toggle('hail', view.weather === 'Hail' || view.weather === 'Snowscape' || view.weather === 'Snow');
   layer('.fx-weather', WEATHER_BG[view.weather]);
-  layer('.fx-field', FIELD_BG[view.field.filter(f => FIELD_BG[f]).pop()]);
+  $('.fx-terrain').dataset.fx = TERRAIN_FX[view.field.filter(f => TERRAIN_FX[f]).pop()] || '';
+  // Espacio Raro y Gravedad: la caja de Showdown (si están los dos, Espacio Raro, como en Showdown).
+  $('.fx-room').dataset.fx = view.field.includes('Trick Room') ? 'trickroom' : view.field.includes('Gravity') ? 'gravity' : '';
   const badges = [[view.weather, T.weatherBadge[view.weather]], ...view.field.map(f => [f, T.fieldBadge[f]])]
     .filter(([, txt]) => txt).map(([id, txt]) => `${itemIcon(FIELD_ICON[id])}${txt}`);
   $('.weather-badge').hidden = !badges.length;
@@ -1075,6 +1093,7 @@ function drawHud(pos, dur = 0, fromHp) {
     im.alt = v.species;
     im.dataset.species = shown;
     im.style.setProperty('--w', s.w);
+    im.classList.toggle('still', !s.url.endsWith('.gif')); // los que no tienen animación "respiran" (ver .mon.still)
   }
   const hud = $(`.hud${slotSel(pos)}`);
   if (DOUBLE) hud.hidden = v.hp <= 0; // sin Pokémon en ese hueco, sin marcador
@@ -1159,8 +1178,10 @@ function realAcc(move) {
   return acc !== move.accuracy ? {acc, why: why.at(-1)} : null;
 }
 // Un botón de ataque. `hintHtml`: la pista de eficacia (una en individuales; una por rival en dobles).
-function moveButton(m, hintHtml, maxMove) {
-  const move = dex.moves.get(maxMove || m.id);
+function moveButton(m, hintHtml, maxMove, realType) {
+  const base = dex.moves.get(maxMove || m.id);
+  // Con Galvanizado y compañía el ataque sale de otro tipo: el botón enseña el de verdad.
+  const move = !maxMove && realType && realType !== base.type ? {...base, type: realType} : base;
   const cat = move.category === 'Status' ? T.status : move.category === 'Physical' ? T.physical : T.special;
   const power = move.isMax ? dex.moves.get(m.id).maxMove?.basePower : move.basePower; // potencia real del Maxiataque
   const real = realAcc(move);
@@ -1307,7 +1328,9 @@ function drawControls() {
     req.active[0].moves.forEach((m, i) => {
       const mult = typeMultiplier(me, foe, m.id);
       const hint = mult === null ? '' : mult === 0 ? T.noEffect : mult > 1 ? T.superEff : mult < 1 ? T.notVery : '';
-      const b = moveButton(m, hint ? `<em class="${mult > 1 ? 'good' : 'bad'}">${hint}</em>` : '', maxMode && r.maxMoves?.maxMoves?.[i] ? r.maxMoves.maxMoves[i].move : '');
+      const type = moveType(me, m.id), retyped = type !== dex.moves.get(m.id).type && dex.moves.get(m.id).category !== 'Status';
+      const max = maxMode && r.maxMoves?.maxMoves?.[i] ? (retyped ? battle.actions.MAX_MOVES[type] : r.maxMoves.maxMoves[i].move) : '';
+      const b = moveButton(m, hint ? `<em class="${mult > 1 ? 'good' : 'bad'}">${hint}</em>` : '', max, type);
       b.onclick = () => choose(`move ${i + 1}${gimmickOn ? ' ' + gimmickOn : ''}`);
       moves.append(b);
     });
@@ -1417,10 +1440,10 @@ const myResult = () => {
   // Liga: si eres Campeón, se guarda la repetición del combate contra el Campeón (ronda 5), la más espectacular.
   const champ = d.rounds?.[LEAGUE.rounds - 1];
   return LIGA ? {day: TODAY, mode: MODE, won: d.result === 'win', turns: null, reached: d.reached, kos: null,
-      replay: d.result === 'win' && champ ? encodeReplay({m: MODE, d: DATE, r: LEAGUE.rounds - 1, p: champ.picks, c: champ.choices}) : null}
+      replay: d.result === 'win' && champ ? encodeReplay({m: MODE, d: DATE, r: LEAGUE.rounds - 1, p: champ.picks, c: champ.choices, ...(champ.luck ? {l: champ.luck} : {})}) : null}
     : {day: TODAY, mode: MODE, won: d.result === 'win', turns: d.turns, reached: null, kos: d.red.filter(a => !a).length, tries: attempt(),
       // Si ganas, tu repetición queda para que otros vean cómo se hizo (solo tras jugar su intento).
-      replay: d.result === 'win' ? encodeReplay({m: MODE, d: DATE, r: 0, a: attempt(), p: d.picks, c: d.choices}) : null};
+      replay: d.result === 'win' ? encodeReplay({m: MODE, d: DATE, r: 0, a: attempt(), p: d.picks, c: d.choices, ...(d.luck ? {l: d.luck} : {})}) : null};
 };
 
 function finish(animate) {
@@ -1496,7 +1519,7 @@ const fameFaces = ({id, date}) => (id === 'liga' ? `<span class="liga-icon">${it
 const fameLink = ({id, date, d}) => {
   const liga = id === 'liga', r = liga ? d.rounds?.[LEAGUE.rounds - 1] : d;
   if (!r?.choices?.length) return '';
-  const hash = encodeReplay({m: id, d: date, r: liga ? LEAGUE.rounds - 1 : 0, ...(d.attempt > 1 ? {a: d.attempt} : {}), p: r.picks, c: r.choices});
+  const hash = encodeReplay({m: id, d: date, r: liga ? LEAGUE.rounds - 1 : 0, ...(d.attempt > 1 ? {a: d.attempt} : {}), p: r.picks, c: r.choices, ...(r.luck ? {l: r.luck} : {})});
   return `<a class="watch" href="?vs=${id}#r=${hash}" target="_blank" rel="noopener">▶ ${T.watch}</a>`;
 };
 function drawFame() {
@@ -1601,7 +1624,7 @@ function keepBestTry(d) {
 function retry() {
   const d = day();
   (d.tries ||= []).push({turns: d.turns, kos: d.red.filter(a => !a).length, mine: d.mine, red: d.red, mvp: d.mvp});
-  for (const k of ['result', 'turns', 'mine', 'red', 'mvp', 'started', 'bestTry']) delete d[k];
+  for (const k of ['result', 'turns', 'mine', 'red', 'mvp', 'started', 'bestTry', 'luck']) delete d[k];
   d.choices = [];
   d.attempt = (d.attempt || 1) + 1;
   save();
@@ -1631,7 +1654,7 @@ async function watchReplay() {
   clearTimeout(resultTimer); // que no salte el resultado encima de la repetición
   $('#dlg-stats').close();
   resetView();
-  battle = replay(battleKey(), team(), rec().choices, OPP, RULE);
+  battle = replay(battleKey(), team(), rec().choices, OPP, RULE, rec().luck);
   watching = true; paused = false; replayTurn = 0;
   drawReplayBar();
   playBattleMusic();
@@ -1648,7 +1671,7 @@ function replayEnd() {
 // Enlace que reproduce este combate en cualquier navegador.
 function replayLink() {
   const r = rec();
-  const hash = encodeReplay({m: MODE, d: DATE, r: round(), ...(attempt() > 1 ? {a: attempt()} : {}), p: r.picks, c: r.choices});
+  const hash = encodeReplay({m: MODE, d: DATE, r: round(), ...(attempt() > 1 ? {a: attempt()} : {}), p: r.picks, c: r.choices, ...(r.luck ? {l: r.luck} : {})});
   return `${location.origin}${location.pathname}?vs=${MODE}#r=${hash}`;
 }
 
@@ -1911,7 +1934,7 @@ const FEATS = [
 ];
 function awardFeats(d, attempt, quiet) {
   for (const [id, , ok] of FEATS) if (ok(d, attempt)) award(id, quiet);
-  if (Object.keys(BOSSES).every(id => medals()[id])) award('all', quiet);
+  if (Object.keys(BOSSES).filter(id => bossOpen(id, TODAY)).every(id => medals()[id])) award('all', quiet);
 }
 // Medallas de lo ganado antes de que existieran (en el historial guardado de cada modo y la mejor racha).
 for (const id of MODES) for (const [date, d] of Object.entries(readJSON(keyOf(id)).days || {})) if (d.result === 'win') {
@@ -1925,7 +1948,7 @@ const medalTitle = id => id.startsWith('season:') ? `${T.season[id.split(':')[1]
 
 // Una medalla por rival (su sprite en color si le has ganado alguna vez), la de Campeón de la Liga y las de racha.
 const medalList = () => [
-  ...Object.values(BOSSES).map(b => [b.id, T.medalOf(b.name), `<img src="${trainerImg(b.id)}" alt="" width="40" height="40">`]),
+  ...Object.values(BOSSES).filter(b => bossOpen(b.id, TODAY)).map(b => [b.id, T.medalOf(b.name), `<img src="${trainerImg(b.id)}" alt="" width="40" height="40">`]),
   ['liga', T.medalLiga, itemIcon('Master Ball')],
   [DOUBLES.id, T.medalDoubles, itemIcon('Muscle Band')],
   [RETO.id, T.medalReto, itemIcon('Gold Bottle Cap')],

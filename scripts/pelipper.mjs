@@ -47,7 +47,7 @@ await post({
   embeds: [{
     title: `⭐ Reto del día #${n}: ${boss.name} te espera`,
     url: 'https://redle.pages.dev/?vs=reto',
-    description: `**${boss.name}** te espera con su equipo de los juegos. Mismo equipo y mismo combate para todo el mundo: elige quién empieza y a por ${him}, tienes 3 intentos. Comenta aquí cómo te ha ido (las estrategias ganadoras, entre ||spoilers||).\n\n🇬🇧 **${boss.name}** awaits with ${them === 'her' ? 'her' : 'his'} real in-game team. Same team, same battle for everyone: choose your lead and take ${them} on!`,
+    description: `**${boss.name}** te espera con su equipo de los juegos. El mismo equipo para todo el mundo: elige quién empieza y a por ${him}, tienes 3 intentos. Comenta aquí cómo te ha ido (las estrategias ganadoras, entre ||spoilers||).\n\n🇬🇧 **${boss.name}** awaits with ${them === 'her' ? 'her' : 'his'} real in-game team. Same team for everyone: choose your lead and take ${them} on!`,
     color: 0xffcb05,
     thumbnail: {url: `${SD}sprites/trainers/${boss.id}.png`},
     fields,

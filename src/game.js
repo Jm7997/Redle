@@ -49,7 +49,7 @@ export function seedFor(text) {
 // elegidos cada día entre los de Redle. Entre combate y combate tu equipo se cura.
 export const LEAGUE = {id: 'liga', gens: [1, 9], maxEVs: 508, team: [], rounds: 5, gimmicks: ['tera', 'mega', 'dynamax']};
 export function leagueLineup(date) {
-  const r = rng(`liga:${date}`), ids = Object.keys(BOSSES);
+  const r = rng(`liga:${date}`), ids = bossIds(date);
   for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
   return ids.slice(0, LEAGUE.rounds);
 }
@@ -96,9 +96,12 @@ const NOT_ALLOWED = new Set(['Restricted Legendary', 'Sub-Legendary', 'Mythical'
 // Equipo número `i` de ese día y rival (0 = el sorteo normal; los demás, sorteos alternativos).
 // Dobles desde el 8-11-2026: tu equipo sin EVs (el primer domingo se ganó el 79 %: la IA de dobles se deja explotar más).
 const DOUBLES_HARD_FROM = '2026-11-08';
+// Desde el 6-12-2026, un pelín más fácil: 128 EVs repartidos al azar (con 0 se ganaba el 29 %; con 252, el 79 %).
+const DOUBLES_EVS = {from: '2026-12-06', maxEVs: 128};
+const doublesEVs = date => (date >= DOUBLES_EVS.from ? DOUBLES_EVS.maxEVs : date >= DOUBLES_HARD_FROM ? 0 : DOUBLES.maxEVs);
 // `more`: cambios sobre los datos del rival (p. ej., sin EVs en el reto del día). No cambia qué Pokémon salen.
 export const poolFor = (boss, date, i = 0, more = {}) => pool(i ? `${boss}:${date}~${i}` : `${boss}:${date}`,
-  {...configOf(boss), ...(boss === DOUBLES.id && date >= DOUBLES_HARD_FROM ? {maxEVs: 0} : {}), ...more, team: teamOf(boss, date)});
+  {...configOf(boss), ...(boss === DOUBLES.id ? {maxEVs: doublesEVs(date)} : {}), ...more, team: teamOf(boss, date)});
 // Equipo del día: el sorteo normal salvo que la tabla de equilibrio (balance.js) diga que era casi imposible o
 // demasiado fácil; entonces, el sorteo alternativo que sí cae en el rango. Ver scripts/build-balance.mjs.
 export const dailyPool = (date, boss = 'red') => poolFor(boss, date, BALANCE[`${boss}:${date}`] || 0);
@@ -109,8 +112,12 @@ export const dailyPool = (date, boss = 'red') => poolFor(boss, date, BALANCE[`${
 // día se ganó el 92 %: con 8 para elegir siempre había un equipazo). Elegir 6 de 8 pasa al resto de campeones.
 export const RETO = {id: 'reto', from: '2026-11-05'};
 const RETO_ORDER = ['red', 'cynthia', 'lance', 'wallace', 'leon', 'blue', 'steven', 'iris'];
+// Desde el 30-11-2026 entra Ghetsis en la rueda (9 rivales): se estrena ese día y luego sigue el orden de siempre desde
+// donde iba. Antes, la rueda de 8 tal cual (los retos pasados no cambian).
+const RETO_ORDER_9 = {from: '2026-11-30', order: ['ghetsis', 'cynthia', 'lance', 'wallace', 'leon', 'blue', 'steven', 'iris', 'red']};
+const wheel = (order, date, from) => order[((dayNumber(date) - dayNumber(from)) % order.length + order.length) % order.length];
 export const retoOpen = date => date >= RETO.from;
-export const retoBoss = date => RETO_ORDER[((dayNumber(date) - dayNumber(RETO.from)) % RETO_ORDER.length + RETO_ORDER.length) % RETO_ORDER.length];
+export const retoBoss = date => (date >= RETO_ORDER_9.from ? wheel(RETO_ORDER_9.order, date, RETO_ORDER_9.from) : wheel(RETO_ORDER, date, RETO.from));
 // Desde el 6-11, contra cualquier campeón tus Pokémon llegan sin EVs (IVs perfectos) y, salvo en el reto, te tocan 8
 // para elegir 6. En la Liga, en cambio, llegas entrenado al máximo, como sus rivales (ver leaguePool).
 export const PICK_FROM = '2026-11-06';
@@ -347,6 +354,22 @@ export const BOSSES = {
       mon('Haxorus', 'Focus Sash', 'Mold Breaker', 'Jolly', ev('atk', 'spe'), ['Earthquake', 'X-Scissor', 'Dual Chop', 'Dragon Dance']),
     ],
   },
+  ghetsis: {
+    // Blanco y Negro, combate final en el Castillo de N (Pokémon Wiki): especies, habilidades y ataques del juego.
+    // En el juego no llevan objeto; aquí, como los demás, uno acorde a su set. Llega el 30-11-2026 (`from`): antes no
+    // existe para la Liga, las pestañas ni la rotación del reto, para que todo lo anterior se reproduzca igual.
+    id: 'ghetsis', name: 'Ghetsis', gens: [1, 5], maxEVs: 200, from: '2026-11-30',
+    team: [
+      mon('Cofagrigus', 'Leftovers', 'Mummy', 'Bold', ev('hp', 'def', 'spa'), ['Toxic', 'Protect', 'Psychic', 'Shadow Ball']),
+      mon('Bouffalant', 'Assault Vest', 'Sap Sipper', 'Adamant', ev('hp', 'atk', 'spd'), ['Head Charge', 'Wild Charge', 'Poison Jab', 'Earthquake']),
+      mon('Seismitoad', 'Damp Rock', 'Swift Swim', 'Modest', ev('hp', 'spa', 'spe'), ['Rain Dance', 'Sludge Wave', 'Muddy Water', 'Earthquake']),
+      // Banda Focus + Represión Metal: aguanta el golpe y lo devuelve multiplicado.
+      mon('Bisharp', 'Focus Sash', 'Defiant', 'Adamant', ev('atk', 'spe'), ['Stone Edge', 'Night Slash', 'Metal Burst', 'X-Scissor']),
+      // Sin objeto a propósito: Acróbata dobla su potencia si no lleva nada.
+      mon('Eelektross', '', 'Levitate', 'Brave', ev('hp', 'atk', 'spa'), ['Wild Charge', 'Crunch', 'Flamethrower', 'Acrobatics']),
+      mon('Hydreigon', 'Life Orb', 'Levitate', 'Modest', ev('spa', 'spe'), ['Fire Blast', 'Surf', 'Focus Blast', 'Dragon Pulse']),
+    ],
+  },
   leon: {
     // Espada y Escudo, Campeón de Galar (Serebii; variante con Seismitoad y Cinderace).
     // format: reglas del combate (Gen 8 = con Dinamax). gimmicks: lo que se puede usar en sus combates.
@@ -362,6 +385,9 @@ export const BOSSES = {
   },
 };
 export const RED_TEAM = BOSSES.red.team;
+// Rivales que ya existían ese día (los que llegan después llevan `from`).
+export const bossOpen = (id, date) => !!BOSSES[id] && !(BOSSES[id].from > date);
+export const bossIds = date => Object.keys(BOSSES).filter(id => bossOpen(id, date));
 
 // ---------- Domingo de dobles ----------
 // Cada domingo, dos rivales hacen equipo: 3 Pokémon de cada uno, con sets pensados para dobles y una idea común
@@ -531,11 +557,15 @@ function seedEachTurn(battle, seedKey) {
     return endTurn.call(this);
   };
 }
-export function newBattle(key, team, boss = 'red', rule = ruleFor(key, boss)) {
+// `luck`: los dados de este combate (desde el 28-11-2026, una semilla al azar que pone la web al empezar y se guarda con
+// las elecciones). Sin ella, la semilla sale solo de la fecha, como antes: el mismo combate para todo el mundo, que ya no
+// se usa para combates nuevos pero mantiene las partidas y repeticiones anteriores.
+export function newBattle(key, team, boss = 'red', rule = ruleFor(key, boss), luck) {
   const gimmicks = battleGimmicks(key, boss), league = String(key).startsWith('liga');
   const config = configOf(boss), format = league ? 9 : config.format || 9;
   const formatid = `gen${format}${config.doubles ? 'doubles' : ''}customgame${format === 9 && !gimmicks.includes('tera') ? '@@@Terastal Clause' : ''}`;
-  const battle = new Battle({formatid, seed: seedFor(`battle:${boss}:${key}`)});
+  const seedKey = `battle:${boss}:${key}${luck ? ':' + luck : ''}`;
+  const battle = new Battle({formatid, seed: seedFor(seedKey)});
   battle.setPlayer('p1', {name: 'Tú', team});
   battle.bossPlan = bossPlan(key, boss);
   // Versión de la IA según el día, para que cada combate se reproduzca con la IA que tuvo:
@@ -543,10 +573,11 @@ export function newBattle(key, team, boss = 'red', rule = ruleFor(key, boss)) {
   const day = String(key).match(/\d{4}-\d\d-\d\d/)?.[0] || '9';
   // 4 = dobles de VGC (iba a estrenarse el 8-11), 5 = individuales más listos desde el 6-11 (incluye la 4) y 6 = sin regalar
   // turnos con Hiperrayo y compañía, desde el 7-11; 7 = Ilusión de Zoroark: la IA ve el disfraz, no al de verdad,
-  // desde el 22-11. Cada versión incluye las anteriores.
-  battle.aiV = day < '2026-10-15' ? 1 : day < '2026-10-24' ? 2 : day < '2026-11-06' ? 3 : day < '2026-11-07' ? 5 : day < '2026-11-22' ? 6 : 7;
+  // desde el 22-11; 8 = habilidades que cambian el tipo de los ataques (Galvanizado y compañía, ver moveType), desde el
+  // 29-11. Cada versión incluye las anteriores.
+  battle.aiV = day < '2026-10-15' ? 1 : day < '2026-10-24' ? 2 : day < '2026-11-06' ? 3 : day < '2026-11-07' ? 5 : day < '2026-11-22' ? 6 : day < '2026-11-29' ? 7 : 8;
   battle.aiLegacy = battle.aiV === 1; // IA anterior (ver abilityBlocks)
-  if (turnLuck(key)) seedEachTurn(battle, `battle:${boss}:${key}`);
+  if (turnLuck(key)) seedEachTurn(battle, seedKey);
   battle.setPlayer('p2', {name: config.doubles ? duoOf(key).name : config.name, team: bossTeam(boss, battle.bossPlan, key)});
   // Dinamax en un combate de Gen 9 (solo la Liga): Showdown lo da por gastado desde el inicio fuera de Gen 8.
   if (format !== 8 && gimmicks.includes('dynamax')) {
@@ -659,12 +690,28 @@ function typeEff(type, target) {
 // el ataque (Levitación, Absorbe Agua…; en Redle se ven antes del combate), Rompemoldes y la Gravedad, que deja a
 // todos en el suelo: si no, la pista decía "eficaz" con Terremoto contra un Pokémon con Levitación.
 export function typeMultiplier(user, target, moveId) {
-  const move = dex.moves.get(moveId);
-  if (move.category === 'Status' || !target) return null;
+  const base = dex.moves.get(moveId);
+  if (base.category === 'Status' || !target) return null;
+  const type = moveType(user, base), move = type === base.type ? base : {...base, type};
   const grounded = move.type === 'Ground' && !!target.battle.field.pseudoWeather.gravity;
   if (grounded && !inverse(target)) return 2 ** dex.getEffectiveness(move.type, target.getTypes());
   if (!grounded && abilityBlocks(user, target, move)) return 0;
   return typeEff(move.type, target);
+}
+
+// El tipo con el que sale de verdad un ataque (desde la IA 8, el 29-11): Galvanizado, Piel Celeste, Piel Feérica y Piel
+// Helada vuelven Eléctricos, Voladores, Hada o Hielo los ataques Normales; Normalidad, todos Normales; Voz Fluida, los
+// de sonido, de Agua. Igual que en el simulador. Antes, el botón decía Puño Supremo y salía Rayo Máximo (Golem de Alola).
+const ATE = {aerilate: 'Flying', galvanize: 'Electric', pixilate: 'Fairy', refrigerate: 'Ice'};
+const NO_RETYPE = new Set(['judgment', 'multiattack', 'naturalgift', 'revelationdance', 'technoblast', 'terrainpulse', 'weatherball']);
+export function moveType(user, moveId) {
+  const move = dex.moves.get(moveId);
+  if (!user || (user.battle?.aiV || 0) < 8 || NO_RETYPE.has(move.id) || move.name === 'Tera Blast' && user.terastallized) return move.type;
+  const ability = toID(user.ability);
+  if (ATE[ability] && move.type === 'Normal') return ATE[ability];
+  if (ability === 'normalize') return 'Normal';
+  if (ability === 'liquidvoice' && move.flags?.sound) return 'Water';
+  return move.type;
 }
 
 // Bajo Espacio Raro el más lento mueve primero: para la IA, "más rápido" es al revés.
@@ -1119,8 +1166,8 @@ export function play(battle, choice) {
 }
 
 // Reconstruye el combate de hoy a partir de las elecciones guardadas.
-export function replay(key, team, choices, boss = 'red', rule) {
-  const battle = newBattle(key, team, boss, rule);
+export function replay(key, team, choices, boss = 'red', rule, luck) {
+  const battle = newBattle(key, team, boss, rule, luck);
   play(battle, null);
   for (const c of choices) play(battle, c);
   return battle;

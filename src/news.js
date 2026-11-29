@@ -4,6 +4,26 @@
 // verá un punto rojo junto al enlace hasta que abra la lista.
 export const NEWS = [
   {
+    id: 25, date: '2026-11-29',
+    es: ['🎨 <b>Combates más bonitos</b>: todos los Pokémon <b>animados</b>, con los sprites de píxel de Blanco y Negro, más grandes y sobre sus bases como en los juegos de DS. En el ordenador, el combate y los ataques van lado a lado, todo en una pantalla, como en Showdown. Los botones de ataque, como los del juego: nombre, tipo y PP (los detalles, en «Detalles de los ataques»). Y <b>Espacio Raro, Gravedad y los campos</b> se ven nuevos: Espacio Raro y Gravedad muestran su caja de rejilla, como en Showdown, con el suelo en la misma diagonal que tus Pokémon y los del rival; y cada campo tiñe el escenario con sus partículas. Si coinciden varios, se ven todos. Gracias por la crítica.',
+'🛡️ <b>¡Llega Ghetsis, el líder del Equipo Plasma!</b> Desde el 30 de noviembre te espera en el Castillo de N con su equipo de Blanco y Negro: Cofagrigus, Bouffalant, Seismitoad, Bisharp, Eelektross e Hydreigon. Se estrena como reto del día, entra en la rotación con el resto de campeones, tiene su pestaña y su medalla. Gracias a quien lo pidió.',
+      'Los <b>Combates Dobles del domingo</b>, un pelín más fáciles: desde el 6 de diciembre tus Pokémon llegan con algo de entrenamiento (128 EVs repartidos al azar).'],
+    en: ['🎨 <b>Prettier battles</b>: every Pokémon is now <b>animated</b>, with Black and White pixel sprites, bigger and standing on their bases like in the DS games. On computers, the battle and your moves sit side by side, all on one screen, like on Showdown. And the move buttons look like the game\'s: name, type and PP (the details are under "Move details"). And <b>Trick Room, Gravity and terrains</b> look new: Trick Room and Gravity show their grid room, like on Showdown, with the floor on the same diagonal as your Pokémon and the rival\'s; and each terrain tints the stage with its own particles. If several are active, you see them all. Thanks for the honest feedback.',
+      '🛡️ <b>Ghetsis, leader of Team Plasma, is here!</b> From November 30 he awaits you at N\'s Castle with his Black and White team: Cofagrigus, Bouffalant, Seismitoad, Bisharp, Eelektross and Hydreigon. He debuts as the daily challenge, joins the rotation with the other champions, and has his own tab and medal. Thanks to whoever asked for him.',
+      '<b>Sunday Double Battles</b> get a little easier: from December 6 your Pokémon arrive with some training (128 EVs spread at random).'],
+  },
+  {
+    id: 24, date: '2026-11-28',
+    es: ['🎲 <b>Suerte de verdad en cada combate</b>: cada vez que empiezas un combate, los dados son nuevos, como en un combate Pokémon de verdad. Antes, el primer intento de todo el mundo tenía la misma suerte y el mismo crítico volvía a salir siempre. El equipo sigue siendo el mismo para todos. Gracias a quienes lo avisasteis.',
+      'Los <b>PS</b> se leen mejor: el 5 y el 8 ya no se confunden.',
+      'Con <b>Galvanizado</b>, <b>Piel Celeste</b>, <b>Piel Feérica</b> o <b>Piel Helada</b>, los botones enseñan el tipo y el Movimiento Dinamax de verdad (Golem de Alola: Rayo Máximo, no Puño Supremo). Desde mañana, los campeones también lo tienen en cuenta.',
+      'Cuando sale Kingambit con <b>Supremo Soberano</b>, el combate dice cuánta potencia gana por los compañeros caídos.'],
+    en: ['🎲 <b>Real luck in every battle</b>: every time you start a battle, the dice are new, like a real Pokémon battle. Before, everyone\'s first try had the same luck and the same crit kept coming back. The team is still the same for everyone. Thanks to those who reported it.',
+      '<b>HP</b> is easier to read: 5 and 8 no longer look alike.',
+      'With <b>Galvanize</b>, <b>Aerilate</b>, <b>Pixilate</b> or <b>Refrigerate</b>, the buttons show the real type and Max Move (Alolan Golem: Max Lightning, not Max Strike). From tomorrow, the champions take it into account too.',
+      'When Kingambit comes out with <b>Supreme Overlord</b>, the battle tells you how much power it gains from its fallen allies.'],
+  },
+  {
     id: 23, date: '2026-11-21',
     es: ['🔔 <b>Avisos de Pelipper</b>: si quieres, Pelipper te trae cada día una notificación cuando sale el reto, a la hora que elijas (y no te molesta si ya has jugado). Actívalo al terminar el reto, en su Correo o en Ajustes. Sin cuentas ni correo. En iPhone, primero añade Redle a la pantalla de inicio.',
       '<b>Revancha del domingo pasado</b>: entre semana, en la pestaña de Dobles, puedes volver a enfrentarte a la dupla del domingo con el mismo equipo de aquel día. Es entrenamiento: no cuenta para tus estadísticas. Gracias por la idea.',

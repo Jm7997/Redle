@@ -196,7 +196,8 @@ button.slot:hover { transform: translateX(4px); }
 .bar i.mid { background: linear-gradient(#fde27a 0 45%, var(--mid) 45%); }
 .bar i.low { background: linear-gradient(#ff9a87 0 45%, var(--low) 45%); }
 .meta { margin-top: 2px; font: 700 14px var(--pixel); min-height: 18px; align-items: center; justify-content: space-between; }
-.hud .hp { font-variant-numeric: tabular-nums; margin-left: auto; }
+/* Los PS con una letra que no confunde el 5 y el 8 (en la pixelada se parecían demasiado a ese tamaño) */
+.hud .hp { font: 900 14px/1 var(--body); letter-spacing: .3px; font-variant-numeric: tabular-nums; margin-left: auto; }
 .status { display: flex; flex-wrap: wrap; gap: 3px; }
 .st, .boost { padding: 0 5px; border-radius: 4px; color: #fff; font: 700 11px/1.4 var(--pixel); border: 1.5px solid #0005; }
 /* problemas de estado: colores de los juegos; el tóxico, más oscuro y con borde para distinguirlo del veneno normal */
@@ -1078,3 +1079,110 @@ body:has(#world.ready) footer { margin-bottom: 12px; border-radius: 14px; color:
 /* Pestaña "Equipo rival": las fichas de antes del combate, los debilitados apagados */
 .foe-panel { display: grid; gap: 8px; }
 .foe-panel .slot.out { filter: grayscale(1); opacity: .5; }
+
+/* ================= el escenario de combate, más de juego ================= */
+/* Las bases de los Pokémon, como en los juegos de DS: una elipse de luz con borde en sombra bajo cada uno, que se
+   adapta a cualquier escenario (es translúcida). En individuales, las de los dobles (.b) no se ven. */
+.base { position: absolute; z-index: 1; translate: -50% 50%; pointer-events: none; aspect-ratio: 4 / 1; border-radius: 50%;
+  background: radial-gradient(closest-side, #ffffff80 0 38%, #ffffff3d 62%, #00000038 84%, #0000 100%);
+  box-shadow: inset 0 -3px 6px #0003; }
+.base.foe { left: var(--foe-x); bottom: var(--foe-y); width: 30%; }
+.base.me { left: var(--me-x); bottom: calc(var(--me-y) + 2%); width: 44%; }
+.arena:not(.doubles) .base.b { display: none; }
+.arena.doubles .base.foe { width: 24%; } .arena.doubles .base.me { width: 32%; }
+/* Pokémon algo más grandes (los sprites animados de Showdown vienen recortados al dibujo). */
+.mon.foe { --k: 1.18; }
+.mon.me { --k: 1.55; }
+.arena.doubles .mon.foe { --k: .9; } .arena.doubles .mon.me { --k: 1.15; }
+/* Casi todos los sprites ya vienen animados (gif); los pocos que no (.still), respiran.
+   :where = prioridad cero: cualquier otra animación (entrar, golpe, estado…) gana. */
+:where(.mon.still) { animation: idle 2.8s ease-in-out infinite; }
+:where(.mon.still.me) { animation-delay: -1.4s; }
+@keyframes idle { 50% { transform: scaleY(1.03); } }
+@media (prefers-reduced-motion: reduce) { :where(.mon.still) { animation: none; } }
+/* El clima y la regla del día, en la esquina bajo el turno: antes, en el centro, tapaban el marcador del rival. */
+.weather-badge { left: auto; right: 10px; top: 60px; transform: none; font-size: 12px; padding: 1px 8px; }
+
+/* Botones de ataque como los de los juegos: nombre, tipo y PP. La potencia, la precisión y la descripción, con
+   "Detalles de los ataques". */
+.moves:not(.full) .move .desc, .moves:not(.full) .move .info { display: none; }
+.move { min-height: 76px; display: flex; flex-direction: column; justify-content: center; }
+.move b { text-align: center; }
+.moves:not(.full) .move .line { justify-content: center; gap: 10px; }
+
+/* Ordenador: combate y controles lado a lado, como en Showdown, para tenerlo todo en una pantalla. */
+@media (min-width: 1100px) {
+  main:has(> #battle:not([hidden])) { max-width: 1340px; }
+  #battle:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(380px, 1fr); column-gap: 18px; align-items: start;
+    grid-template-areas: 'banner banner' 'league league' 'top bottom' 'ctl bottom'; }
+  #battle .replay-banner { grid-area: banner; } #battle .league-bar { grid-area: league; }
+  #battle .ds-top { grid-area: top; } #battle .replay-ctl { grid-area: ctl; }
+  #battle .ds-bottom { grid-area: bottom; margin-top: 0; }
+  #battle .switches { grid-template-columns: repeat(3, 1fr); }
+}
+/* Dobles: las Poké Balls del rival van arriba a la derecha; el turno, la velocidad y el clima, debajo (antes se pisaban). */
+.arena.doubles .turn { top: 24px; }
+.arena.doubles .speed-btn { top: 50px; }
+.arena.doubles .weather-badge { top: 76px; }
+
+/* ================= en combate: el escenario destaca ================= */
+/* Fuera del combate no se repite la foto del escenario (no había contraste): el color del rival, oscuro, con el dibujo
+   de Poké Balls, como el marco de una consola. Dentro, el escenario a todo color. */
+body:has(#battle:not([hidden])) {
+  background: radial-gradient(ellipse 90% 70% at 50% 35%, color-mix(in srgb, var(--dex) 38%, #0d1124), #080a14 80%) fixed; }
+body:has(#battle:not([hidden])) #world { opacity: 0; }
+body:has(#battle:not([hidden]))::before { display: block; --pattern: rgba(255, 255, 255, .045); }
+body:has(#battle:not([hidden])) #bg-mons { display: none; }
+body:has(#battle:not([hidden])) footer { color: #c9d0e6; }
+/* Ordenador: la cabecera, las pestañas de campeones y el pie, del mismo ancho que el combate (antes eran más estrechos). */
+@media (min-width: 1100px) {
+  body:has(#battle:not([hidden])) header.dex { padding-inline: max(16px, calc(50% - 654px)); }
+  body:has(#battle:not([hidden])) .bosses, body:has(#battle:not([hidden])) footer { max-width: 1340px; }
+}
+
+/* ================= campos y efectos: todo el campo, y se pueden juntar ================= */
+/* Cada efecto cubre el escenario entero y tiene su propio lenguaje, para que, si coinciden varios (un campo, Espacio
+   Raro y Gravedad a la vez), se vean todos: el campo es color y partículas, Espacio Raro es una habitación de rejilla
+   y Gravedad, presión desde arriba con estelas. Encima va el clima (las imágenes de Showdown). */
+
+/* --- Campos: el color sobre todo el escenario (más fuerte en el suelo) y sus partículas por todo el campo --- */
+.fx-terrain { position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .6s; overflow: hidden; }
+.fx-terrain[data-fx]:not([data-fx='']) { opacity: 1; }
+.fx-terrain::before { content: ''; position: absolute; inset: 0; }
+.fx-terrain[data-fx=electric] { background: linear-gradient(#fff6a01f, #ffe14a2e 40%, #ffd8304d 70%, #ffcf1a80); }
+.fx-terrain[data-fx=electric]::before { background: repeating-linear-gradient(115deg, transparent 0 34px, #fff7b0cc 34px 36px, transparent 36px 70px),
+  repeating-linear-gradient(65deg, transparent 0 52px, #ffe45ab0 52px 54px, transparent 54px 104px); animation: el-flick 1s steps(2) infinite; }
+@keyframes el-flick { 50% { opacity: .25; } }
+.fx-terrain[data-fx=grassy] { background: linear-gradient(#b8ff9a14, #6fdc5c26 40%, #4fc85a4d 70%, #2f9a3a80); }
+.fx-terrain[data-fx=grassy]::before { background: radial-gradient(circle, #d6ffbfdd 0 2px, transparent 3px) 0 0 / 46px 46px,
+  radial-gradient(circle, #8af07acc 0 2.5px, transparent 3.5px) 23px 23px / 46px 46px; animation: grass-rise 6s linear infinite; }
+@keyframes grass-rise { to { background-position: 10px -46px, 33px -23px; } }
+.fx-terrain[data-fx=misty] { background: linear-gradient(#ffe6f840, #ffc8ef4d 50%, #ffa8e280); }
+.fx-terrain[data-fx=misty]::before { inset: 0 -40%; background: radial-gradient(ellipse 18% 16% at 15% 30%, #ffffffaa, transparent 70%),
+  radial-gradient(ellipse 22% 14% at 45% 62%, #fff0fbbb, transparent 70%), radial-gradient(ellipse 20% 16% at 78% 40%, #ffe6f8aa, transparent 70%),
+  radial-gradient(ellipse 24% 14% at 62% 88%, #ffffffaa, transparent 70%); filter: blur(4px); animation: mist-drift 14s ease-in-out infinite alternate; }
+@keyframes mist-drift { to { transform: translateX(18%); } }
+.fx-terrain[data-fx=psychic] { background: linear-gradient(#e7a8ff1c, #c77bff33 40%, #b05cff59 70%, #9a3cf088); }
+.fx-terrain[data-fx=psychic]::before { background: repeating-radial-gradient(ellipse 60% 40% at 50% 72%, transparent 0 18px, #f0b8ff66 18px 21px, transparent 21px 40px);
+  animation: psy-wave 3s ease-in-out infinite; }
+@keyframes psy-wave { 50% { transform: scale(1.08); opacity: .55; } }
+
+/* --- Espacio Raro y Gravedad: la caja de Showdown (pared del fondo y suelo de rejilla), colocada como en Showdown.
+   En Showdown (640×360), tu Pokémon pisa en (210, 297) y el del rival en (410, 170) de esa imagen (700×500): aquí se
+   escala y se mueve para que esos dos puntos caigan en los pies de nuestros Pokémon (--me-x/y y --foe-x/y de .arena,
+   que cambian en el móvil y en dobles). Así su suelo sigue la diagonal del combate, de tu Pokémon al del rival. --- */
+.fx-room { position: absolute; z-index: 1; pointer-events: none; opacity: 0; transition: opacity .5s;
+  --kx: calc((var(--foe-x) - var(--me-x)) / 200); --ky: calc((var(--foe-y) - var(--me-y)) / 127);
+  left: calc(var(--me-x) - 210 * var(--kx)); width: calc(700 * var(--kx));
+  bottom: calc(var(--me-y) - 203 * var(--ky));
+  /* Hasta arriba del escenario siempre (nuestros Pokémon van algo más altos que en Showdown: estira un 3 % como mucho) */
+  top: min(0%, calc(100% - var(--me-y) - 297 * var(--ky)));
+  background: center / 100% 100% no-repeat; }
+.fx-room[data-fx=trickroom] { opacity: .93; background-image: url(https://play.pokemonshowdown.com/fx/weather-trickroom.png); }
+.fx-room[data-fx=gravity] { opacity: .93; background-image: url(https://play.pokemonshowdown.com/fx/weather-gravity.png); }
+/* Al llegar: Espacio Raro aparece con un destello; Gravedad, con un golpe hacia abajo de todo el escenario */
+.arena.tr-in .fx-room { animation: room-in .8s ease-out; }
+@keyframes room-in { from { filter: brightness(2.2) saturate(.4); } }
+.arena.grav-in { animation: grav-in .6s cubic-bezier(.3, 1.6, .5, 1); }
+@keyframes grav-in { 30% { transform: translateY(6px); } }
+@media (prefers-reduced-motion: reduce) { .fx-terrain::before, .arena.tr-in .fx-room, .arena.grav-in { animation: none !important; } }
