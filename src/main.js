@@ -2,14 +2,14 @@
 // resultado, repeticiones compartibles y ajustes.
 import {Dex} from '@pkmn/sim';
 import {Sprites, Icons} from '@pkmn/img';
-import {today, msToNext, dayNumber, dailyPool, leaguePool, leagueLineup, ruleFor, battleGimmicks, teamOf, BOSSES, LEAGUE, DOUBLES, duoOf, nextSunday, doublesOpen, poolOf, pokedexList, play, replay, typeMultiplier, RETO, retoOpen, retoBoss, retoPool, bossPool, PICK, turnLuck, moveType, bossOpen} from './game.js';
+import {today, msToNext, dayNumber, dailyPool, leaguePool, leagueLineup, ruleFor, battleGimmicks, teamOf, BOSSES, LEAGUE, DOUBLES, duoOf, nextSunday, doublesOpen, poolOf, pokedexList, play, replay, typeMultiplier, RETO, retoOpen, retoBoss, retoPool, bossPool, PICK, turnLuck, moveType, bossOpen, realSpeed, WEATHER_SPEED} from './game.js';
 import {SEASONS, seasonOf, seasonDaysLeft} from './seasons.js';
 import {T, LANG, setLang, setBoss, ruleHtml, typeName, moveName, itemName, abilityName, moveDesc, abilityDesc, itemDesc, loadDescs, itemIcon, FIELD_ICON, FIELD_INFO, RULE_TEXT, RULE_ICON} from './i18n.js';
 import {audio, setMusic, setSfx, playMusic, jingle, sfx, cry, lowHpAlarm, setTension} from './audio.js';
 import {NEWS} from './news.js';
 import {qrSvg} from './qr.js';
 import {PUSH_HOURS, pushSupported, pushIsOn, pushHour, pushOn, pushOff, pushRefresh} from './push.js';
-import {sendResult, dailyStats, dailyRank, dailyTop, dailyWins, sendFeedback, myLetters, saveProgress, loadProgress, setNickname, deleteMyData, playerId, UUID_RE} from './stats.js';
+import {sendResult, dailyStats, dailyRank, dailyTop, dailyWins, sendFeedback, myLetters, currentPoll, pollVote, weeklyReto, saveProgress, loadProgress, setNickname, deleteMyData, playerId, UUID_RE} from './stats.js';
 import {setupFx, setSpeed, animateMove, floatText, statFx, popup, flash, sparkle, center, throwBall} from './fx.js';
 
 const dex = Dex.forGen(9);
@@ -497,17 +497,26 @@ function renderDraft() {
 // Orden de velocidad de los 12 (o 14) antes de empezar, como lo calcula cualquier jugador: con el Pañuelo Elegido y las
 // habilidades que doblan la Velocidad con el clima del día; con Espacio Raro, de más lento a más rápido.
 function drawSpeeds(r) {
-  const WEATHER_AB = {'Swift Swim': ['rain'], Chlorophyll: ['sun'], 'Sand Rush': ['sand'], 'Slush Rush': ['snow', 'hail']};
-  const weather = B.weather || (['sun', 'rain', 'sand', 'snow'].includes(RULE) ? RULE : ''), tr = RULE === 'trickroom';
-  const rows = [...POOL.map((s, i) => ({s, mine: true, bench: PICKING && r.picks.length >= PICK.pick && !r.picks.includes(i)})), ...B.team.map(s => ({s, mine: false}))].map(x => {
+  // Habilidades que doblan la Velocidad con un clima, y qué lo trae (ataque o habilidad de alguien del combate).
+  const WEATHER_AB = {'Swift Swim': 'rain', Chlorophyll: 'sun', 'Sand Rush': 'sand', 'Slush Rush': 'snow'};
+  const BRINGS = {rain: ['raindance', 'drizzle'], sun: ['sunnyday', 'drought'], sand: ['sandstorm', 'sandstream'], snow: ['snowscape', 'hail', 'snowwarning']};
+  const all = [...POOL, ...B.team], tr = RULE === 'trickroom';
+  const fixed = B.weather === 'hail' ? 'snow' : B.weather || (['sun', 'rain', 'sand', 'snow'].includes(RULE) ? RULE : '');
+  // El clima puede darse si es la regla del día (o el granizo de Red) o si alguien del combate lo trae.
+  const possible = w => fixed === w || all.some(s => [...s.moves, s.ability].some(m => BRINGS[w].includes(toID(m))));
+  const rows = [];
+  [...POOL.map((s, i) => ({s, mine: true, bench: PICKING && r.picks.length >= PICK.pick && !r.picks.includes(i)})), ...B.team.map(s => ({s, mine: false}))].forEach(x => {
     let v = finalStats(x.s).spe;
     const notes = [];
     if (x.s.item === 'Choice Scarf') { v = Math.floor(v * 1.5); notes.push(itemName(x.s.item)); }
-    if (weather && WEATHER_AB[x.s.ability]?.includes(weather)) { v *= 2; notes.push(abilityName(x.s.ability)); }
-    return {...x, v, notes};
-  }).sort((a, b) => (tr ? a.v - b.v : b.v - a.v));
+    rows.push({...x, v, notes});
+    // Con su clima, una segunda fila con la Velocidad doblada: el clima puede cambiar o acabarse durante el combate.
+    const w = WEATHER_AB[x.s.ability];
+    if (w && possible(w)) rows.push({...x, v: v * 2, notes: [...notes, `${abilityName(x.s.ability)} ${T.speedWith[w]}`], cond: true});
+  });
+  rows.sort((a, b) => (tr ? a.v - b.v : b.v - a.v));
   $('#speeds summary').innerHTML = `⚡ ${T.speedTitle}${tr ? ` <small>${T.speedTR}</small>` : ''}`;
-  $('#speed-list').innerHTML = rows.map(x => `<li class="${x.mine ? 'me' : 'foe'}${x.bench ? ' bench' : ''}">${icon(x.s.species)}<span class="sp-name">${x.s.species}${x.notes.length ? `<small>${x.notes.join(' · ')}</small>` : ''}</span><em>${x.mine ? T.you : B.name}</em><b>${x.v}</b></li>`).join('');
+  $('#speed-list').innerHTML = rows.map(x => `<li class="${x.mine ? 'me' : 'foe'}${x.bench ? ' bench' : ''}${x.cond ? ' cond' : ''}">${icon(x.s.species)}<span class="sp-name">${x.s.species}${x.notes.length ? `<small>${x.notes.join(' · ')}</small>` : ''}</span><em>${x.mine ? T.you : B.name}</em><b>${x.v}</b></li>`).join('');
 }
 // Ilusión (Zoroark): se disfraza del último de tu equipo, así que importa quién va al final. Aquí se ve y se cambia.
 function drawIllusion(r) {
@@ -1192,9 +1201,28 @@ function drawTeamPanel() {
 document.querySelectorAll('.tabs button').forEach(b => (b.onclick = () => {
   sfx('click');
   document.querySelectorAll('.tabs button').forEach(x => x.classList.toggle('on', x === b));
-  for (const id of ['controls', 'team-panel', 'foe-panel']) $('#' + id).hidden = b.dataset.tab !== id;
+  for (const id of ['controls', 'team-panel', 'foe-panel', 'speed-panel']) $('#' + id).hidden = b.dataset.tab !== id;
   if (b.dataset.tab === 'foe-panel') drawFoePanel();
+  if (b.dataset.tab === 'speed-panel') drawSpeedPanel();
 }));
+// Pestaña de velocidades en combate: la de verdad ahora mismo, con el clima que haya, los cambios de Velocidad, la
+// parálisis, el Viento Afín, el Pañuelo Elegido y Espacio Raro (entonces, de más lento a más rápido). Los debilitados,
+// apagados al final; los que están en el campo, destacados.
+function drawSpeedPanel() {
+  if (!battle) return;
+  const tr = !!battle.field.pseudoWeather.trickroom, boostTxt = n => `${T.statShort.spe} ${n > 0 ? '+' : ''}${n}`;
+  const rows = [...battle.p1.pokemon.map(p => ({p, mine: true})), ...battle.p2.pokemon.map(p => ({p, mine: false}))].map(x => {
+    const p = x.p, notes = [];
+    if (p.isActive && p.boosts.spe) notes.push(boostTxt(p.boosts.spe));
+    if (p.status === 'par') notes.push(T.statusTag.par);
+    if (p.item === 'choicescarf') notes.push(itemName(p.item));
+    if (p.isActive && p.side.sideConditions.tailwind) notes.push(T.speedTailwind);
+    if (p.isActive && WEATHER_SPEED[p.ability]?.includes(battle.field.effectiveWeather())) notes.push(abilityName(p.ability));
+    return {...x, v: Math.floor(p.isActive ? realSpeed(p) : p.getStat('spe', true, true) * (p.item === 'choicescarf' ? 1.5 : 1) * (p.status === 'par' ? 0.5 : 1)), notes};
+  }).sort((a, b) => (a.p.fainted - b.p.fainted) || (tr ? a.v - b.v : b.v - a.v));
+  $('#speed-panel .sp-head').textContent = tr ? T.speedTR : T.speedNow;
+  $('#speed-panel ol').innerHTML = rows.map(x => `<li class="${x.mine ? 'me' : 'foe'}${x.p.isActive ? ' act' : ''}${x.p.fainted ? ' bench' : ''}">${icon(x.p.species.name)}<span class="sp-name">${x.p.species.name}${x.notes.length ? `<small>${x.notes.join(' · ')}</small>` : ''}</span><em>${x.mine ? T.you : B.name}</em><b>${x.v}</b></li>`).join('');
+}
 // Pestaña "Equipo rival": las mismas fichas que antes del combate (es información que ya se ve al elegir), con los
 // debilitados apagados y el que está en el campo destacado.
 function drawFoePanel() {
@@ -1350,6 +1378,7 @@ function drawTargets(m, foes, ally, aim, allyLoc, me) {
 }
 
 function drawControls() {
+  if (!$('#speed-panel').hidden) drawSpeedPanel(); // cada turno, las velocidades al día
   if (DOUBLE) return drawDoubleControls();
   drawMovesToggle();
   $('.forfeit-btn')?.remove();
@@ -1954,6 +1983,7 @@ function showResult() {
     if (PRACTICE) add(T.backToday, goToday);
   }
   drawGlobal(done);
+  drawWeekly();
   drawInstall(done);
   tickCountdown();
   if (!$('#dlg-stats').open) $('#dlg-stats').showModal();
@@ -2188,9 +2218,54 @@ function backup() {
 const NEWS_NOW = NEWS.filter(n => n.date <= TODAY);
 const hasNews = () => (+ls.get('redle:news') || 0) < NEWS_NOW[0].id;
 function drawNewsDot() {
-  const any = hasNews() || newReplies().length > 0;
+  const any = hasNews() || newReplies().length > 0 || pollPending();
   document.querySelectorAll('.news-dot').forEach(d => { d.hidden = !any; });
   $('#btn-news-top').classList.toggle('has-news', any);
+}
+
+// ---------- la encuesta de Pelipper ----------
+// Una pregunta a la vez (se crean en Supabase, tabla polls). Se vota con un toque; los resultados, solo tras votar.
+// Mientras no hayas votado, Pelipper da saltitos. Sale en su Correo y en el resultado del combate.
+let poll = null;
+const pollPending = () => !!poll?.is_open && poll.my_vote == null && !PRACTICE && !REPLAY;
+function drawPoll() {
+  document.querySelectorAll('.poll-slot').forEach(slot => {
+    if (!poll) { slot.innerHTML = ''; return; }
+    const q = LANG === 'es' ? poll.question_es : poll.question_en, opts = poll.options.map(o => (LANG === 'es' ? o.es : o.en));
+    const total = (poll.counts || []).reduce((a, b) => a + b, 0), pct = n => (total ? Math.round(100 * n / total) : 0);
+    slot.innerHTML = `<div class="poll"><h4>${icon('Pelipper')}<span>${T.pollTitle}${poll.is_open ? '' : ` <small>${T.pollClosed}</small>`}</span></h4><p class="poll-q">${esc(q)}</p>
+      ${poll.counts ? `<ol class="poll-res">${opts.map((o, i) => `<li class="${poll.my_vote === i ? 'mine' : ''}"${poll.is_open ? ` tabindex="0" data-i="${i}"` : ''}><i style="width:${pct(poll.counts[i])}%"></i><span>${esc(o)}</span><b>${pct(poll.counts[i])} %</b></li>`).join('')}</ol>
+        <p class="small">${T.pollVotes(total)}${poll.is_open ? ` · ${T.pollChange}` : ''}</p>`
+      : poll.is_open ? `<div class="poll-opts">${opts.map((o, i) => `<button type="button" data-i="${i}">${esc(o)}</button>`).join('')}</div>` : ''}</div>`;
+    slot.querySelectorAll('[data-i]').forEach(b => {
+      b.onclick = () => votePoll(+b.dataset.i);
+      b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); votePoll(+b.dataset.i); } };
+    });
+  });
+}
+async function votePoll(i) {
+  if (poll?.my_vote === i) return;
+  sfx('click');
+  if (!(await pollVote(poll.id, i))) return toast(T.offline);
+  cry('pelipper');
+  await loadPoll();
+}
+async function loadPoll() {
+  if (REPLAY) return;
+  poll = await currentPoll();
+  drawPoll();
+  drawNewsDot();
+}
+
+// Ranking de la semana (de lunes a hoy): quién ha ganado más retos del día. Solo con apodo, como el top del día.
+function shiftDay(d, n) { return new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10); }
+async function drawWeekly() {
+  const box = $('#weekly'), monday = shiftDay(TODAY, -((new Date(TODAY + 'T12:00:00Z').getUTCDay() + 6) % 7));
+  const [now, last] = await Promise.all([weeklyReto(monday, TODAY), weeklyReto(shiftDay(monday, -7), shiftDay(monday, -1))]);
+  if (!now) { box.innerHTML = ''; return; }
+  const nick = ls.get('redle:nick'), champs = now.champs.slice(0, 10), prev = last?.champs?.[0];
+  box.innerHTML = `<h4>🏆 ${T.weeklyTitle}</h4>${champs.length ? `<ol class="top">${champs.map(c => `<li class="${c.nickname === nick ? 'me' : ''}"><span>${esc(c.nickname)}</span><em>${T.weeklyWins(c.wins)}</em></li>`).join('')}</ol>` : `<p class="small">${T.weeklyEmpty}</p>`}
+    ${prev ? `<p class="small">${T.weeklyLast(esc(prev.nickname), prev.wins)}</p>` : ''}${nick ? '' : `<p class="small">${T.weeklyNick}</p>`}`;
 }
 
 // Tus cartas: lo que has mandado al buzón, en qué está y la respuesta. Las respuestas se escriben en Supabase (tabla
@@ -2421,6 +2496,7 @@ drawSettings();
 backgroundMons();
 syncProgress().catch(() => {});
 loadLetters();
+loadPoll();
 drawPush();
 pushRefresh(LANG);
 // Código de entrenador desde el QR de otro dispositivo: se abre la tarjeta con el código puesto (recuperar pide confirmar).
@@ -2430,6 +2506,7 @@ if (UUID_RE.test(qrCode) && qrCode !== playerId()) { drawTrainer(); $('#restore-
 if (DUEL_RAW && !ARCHIVE && IS_RETO && !REPLAY) toast(T.duelLater);
 // Etiquetas accesibles de los botones de iconos y fin de la pantalla de carga.
 for (const [id, key] of [['btn-help', 'aHelp'], ['btn-settings', 'settings'], ['btn-mute', 'aSound'], ['btn-stats', 'stats'], ['btn-news-top', 'mailboxTitle']]) $('#' + id).setAttribute('aria-label', T[key]);
+$('.tab-speed').setAttribute('aria-label', T.speedTitle);
 $('#loading').remove();
 document.querySelectorAll('img').forEach(im => { if (im.complete) im.classList.add('ok'); }); // las que llegaron antes
 // Las descripciones llegan aparte: si ya hay botones de ataque en pantalla, se repintan con ellas.
@@ -2440,6 +2517,19 @@ const midDay = !LOCKED && !!rec().started; // antes de pintar: startBattle y ren
 if (LOCKED) renderTeaser();
 else if (REPLAY || midDay) startBattle(false);
 else renderDraft();
+drawDifficulty();
+// Dificultad del combate, con cuántos lo han ganado ese día contra ese rival (desde 10 entrenadores, para que no
+// bailen con dos resultados). Así nadie llega a un Cynthia del 15 % creyendo que es un paseo, ni al revés.
+async function drawDifficulty() {
+  const box = $('#difficulty');
+  if (REPLAY || LOCKED) return;
+  const g = (await dailyStats(ARCHIVE || (REMATCH ? LAST_SUNDAY : TODAY)))?.[MODE];
+  if (!g || g.players < 10) return;
+  const pct = Math.round(100 * g.wins / g.players), lvl = pct >= 65 ? 0 : pct >= 40 ? 1 : pct >= 20 ? 2 : 3;
+  box.className = `diff-chip d${lvl}`;
+  box.innerHTML = `<b>${T.diffLevels[lvl]}</b><span>${(ARCHIVE || REMATCH ? T.diffThen : T.diffToday)(pct, g.players)}</span>`;
+  box.hidden = false;
+}
 // Si vuelves y hay algo que no has visto, se abre una vez. Nunca a mitad de combate ni en una repetición, y a quien
 // llega por primera vez no se le molesta: para esos casos queda el botón "!" parpadeando.
 if (hasNews() && ls.get('redle:welcome') && !REPLAY && !PRACTICE && !midDay) openNews();

@@ -4,6 +4,19 @@
 // verá un punto rojo junto al enlace hasta que abra la lista.
 export const NEWS = [
   {
+    id: 27, date: '2026-11-30',
+    es: ['Desde mañana, <b>los equipos tienen en cuenta la regla del día</b>: con Gravedad ya no te tocará un Pokémon con un ataque que no puede usar (Patada Salto Alta, Vuelo, Bote…); se cambia por otro de su set. Gracias por avisar.',
+      '🗳️ <b>La encuesta de Pelipper</b>: una pregunta para que decidáis cosas de Redle. Se vota con un toque en su Correo o al terminar el reto. La primera: ¿cómo veis la dificultad del reto del día?',
+      '🏆 <b>Ranking de la semana</b>: quién ha ganado más retos del día desde el lunes. Está en la pantalla de resultados; ponte un apodo para salir.',
+      '🎯 <b>Dificultad a la vista</b>: antes de combatir ves si el combate es fácil, normal, difícil o muy difícil, según cuántos entrenadores lo han ganado ese día.',
+      '⚡ El <b>orden de velocidad</b> ahora también en el combate (pestaña ⚡), con la Velocidad de cada uno en ese momento: clima, cambios de Velocidad, parálisis, Viento Afín y Espacio Raro. Y antes del combate, los Pokémon que corren más con lluvia, sol, arena o nieve salen dos veces: normal y con su clima.'],
+    en: ['From tomorrow, <b>teams take the rule of the day into account</b>: with Gravity you won\'t get a Pokémon with a move it can\'t use (High Jump Kick, Fly, Bounce…); it\'s swapped for another from its set. Thanks for reporting it.',
+      '🗳️ <b>Pelipper\'s poll</b>: a question so you can decide things about Redle. Vote with one tap in Pelipper Post or after the challenge. The first one: how do you find the daily challenge difficulty?',
+      '🏆 <b>Weekly ranking</b>: who has won the most daily challenges since Monday. It\'s on the results screen; set a nickname to appear.',
+      '🎯 <b>Difficulty at a glance</b>: before the battle you see whether it\'s easy, normal, hard or very hard, based on how many trainers have beaten it that day.',
+      '⚡ The <b>speed order</b> is now in battle too (⚡ tab), with everyone\'s Speed at that moment: weather, Speed changes, paralysis, Tailwind and Trick Room. And before the battle, Pokémon that get faster in rain, sun, sand or snow appear twice: normal and with their weather.'],
+  },
+  {
     id: 26, date: '2026-11-29',
     es: ['📚 <b>Retos anteriores</b>: juega cualquier reto del día que ya pasó, con su campeón, su equipo y su regla, como práctica (no cuenta para tu racha). Están en tu tarjeta de entrenador y al terminar el reto de hoy.',
       '⚔️ <b>Reta a un amigo</b>: al acabar el reto, comparte un enlace con el mismo combate, el mismo equipo y la misma suerte que tuviste. Tu amigo lo juega y al final veis quién lo hizo mejor.',

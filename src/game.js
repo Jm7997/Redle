@@ -54,7 +54,7 @@ export function leagueLineup(date) {
   return ids.slice(0, LEAGUE.rounds);
 }
 // Desde el 6-11, a la Liga llegas entrenado al máximo, como sus rivales: es el final de la aventura.
-export const leaguePool = date => pool(`liga:${date}`, {...LEAGUE, trained: date >= PICK_FROM});
+export const leaguePool = date => pool(`liga:${date}`, {...LEAGUE, trained: date >= PICK_FROM, rule: poolRule(date, 'blue')}); // Gravedad no es clima: igual contra todos
 
 // Reglas del día: el mismo giro para todos los combates de ese día (o ninguno). Si el rival trae su
 // propio clima (granizo de Red), las reglas de clima no se aplican contra él.
@@ -101,7 +101,10 @@ const DOUBLES_EVS = {from: '2026-12-06', maxEVs: 128};
 const doublesEVs = date => (date >= DOUBLES_EVS.from ? DOUBLES_EVS.maxEVs : date >= DOUBLES_HARD_FROM ? 0 : DOUBLES.maxEVs);
 // `more`: cambios sobre los datos del rival (p. ej., sin EVs en el reto del día). No cambia qué Pokémon salen.
 export const poolFor = (boss, date, i = 0, more = {}) => pool(i ? `${boss}:${date}~${i}` : `${boss}:${date}`,
-  {...configOf(boss), ...(boss === DOUBLES.id ? {maxEVs: doublesEVs(date)} : {}), ...more, team: teamOf(boss, date)});
+  {...configOf(boss), ...(boss === DOUBLES.id ? {maxEVs: doublesEVs(date)} : {}), rule: poolRule(date, boss), ...more, team: teamOf(boss, date)});
+// La regla del día para la que se reparte el equipo (desde el 1-12-2026; antes, los equipos no la tenían en cuenta).
+const RULE_AWARE_FROM = '2026-12-01';
+const poolRule = (date, boss) => (/^\d{4}-\d\d-\d\d$/.test(date) && date >= RULE_AWARE_FROM ? ruleFor(date, boss) : 'none');
 // Equipo del día: el sorteo normal salvo que la tabla de equilibrio (balance.js) diga que era casi imposible o
 // demasiado fácil; entonces, el sorteo alternativo que sí cae en el rango. Ver scripts/build-balance.mjs.
 export const dailyPool = (date, boss = 'red') => poolFor(boss, date, BALANCE[`${boss}:${date}`] || 0);
@@ -157,7 +160,7 @@ export function pokedexList() {
   return (dexCache = [...list.values()].sort((a, b) => a.num - b.num));
 }
 
-function pool(key, {gens: [lo, hi], team, maxEVs, maxIVs = 31, format = 9, gimmicks = [], doubles = false, trained = false}) {
+function pool(key, {gens: [lo, hi], team, maxEVs, maxIVs = 31, format = 9, gimmicks = [], doubles = false, trained = false, rule = 'none'}) {
   const gen = TeamGenerators.getTeamGenerator(`gen${format}random${doubles ? 'doubles' : ''}battle`, seedFor(`pool:${key}`));
   const dex = Dex.forGen(format);
   const sets = doubles ? gen.randomDoublesSets : gen.randomSets; // cada formato tiene su propia lista de Pokémon
@@ -172,6 +175,7 @@ function pool(key, {gens: [lo, hi], team, maxEVs, maxIVs = 31, format = 9, gimmi
     seen.add(sp.baseSpecies);
     const set = gen.randomSet(sp.name, {}, out.length === 0, doubles);
     if (!gimmicks.includes('tera')) noTeraBlast(set, sets[sp.id], key);
+    if (rule === 'gravity') noGravityMoves(set, sets[sp.id], dex);
     out.push({...set, level: 100, gigantamax: false, ...wildTraining(set, key, maxEVs, maxIVs), ...(trained ? tailored(set) : {})});
   }
   luckyGimmick(out, key, gimmicks, dex);
@@ -189,6 +193,20 @@ function noTeraBlast(set, data, key) {
   const has = new Set(set.moves.map(toID));
   const other = (data?.sets || []).flatMap(s => s.movepool).find(m => !has.has(toID(m)) && toID(m) !== 'terablast');
   if (other) set.moves[i] = other;
+}
+
+// Con Gravedad no se pueden usar los ataques de salto o vuelo (Patada Salto Alta, Vuelo, Bote…): si a tu Pokémon le toca
+// uno, se cambia por otro de su set de Random Battle, mejor del mismo tipo y que haga daño (el Hitmonlee de Patada Salto
+// Alta pasa a Close Combat). Antes, un día de Gravedad te podía tocar un Pokémon sin su ataque principal.
+function noGravityMoves(set, data, dex) {
+  const banned = m => dex.moves.get(m).flags.gravity;
+  const pool = [...new Set((data?.sets || []).flatMap(s => s.movepool))].filter(m => !banned(m));
+  set.moves = set.moves.map(m => {
+    if (!banned(m)) return m;
+    const old = dex.moves.get(m), free = pool.filter(x => !set.moves.some(y => toID(y) === toID(x)));
+    const hits = x => dex.moves.get(x).category !== 'Status';
+    return free.find(x => hits(x) && dex.moves.get(x).type === old.type) || free.find(hits) || free[0] || m;
+  });
 }
 
 // Un 5 % de que a uno de tus Pokémon le toque su megapiedra o su forma Gigamax (según lo que permita el
@@ -717,8 +735,9 @@ export function moveType(user, moveId) {
 // Bajo Espacio Raro el más lento mueve primero: para la IA, "más rápido" es al revés.
 // IA 4 en dobles y 5 en todo: con la Velocidad de verdad (Viento Afín, parálisis, Pañuelo Elegido, Nado Rápido y compañía).
 const speed = p => (p.battle.aiV >= 5 || p.battle.aiV >= 4 && p.battle.gameType === 'doubles' ? realSpeed(p) : p.getStat('spe', false, true)) * (p.battle.field.pseudoWeather.trickroom ? -1 : 1);
-const WEATHER_SPEED = {swiftswim: ['raindance'], chlorophyll: ['sunnyday'], sandrush: ['sandstorm'], slushrush: ['hail', 'snow', 'snowscape']};
-function realSpeed(p) {
+export const WEATHER_SPEED = {swiftswim: ['raindance'], chlorophyll: ['sunnyday'], sandrush: ['sandstorm'], slushrush: ['hail', 'snow', 'snowscape']};
+// La Velocidad de verdad ahora mismo (también para la pestaña de velocidades del combate).
+export function realSpeed(p) {
   let s = p.getStat('spe', false, true);
   if (p.side.sideConditions.tailwind) s *= 2;
   if (p.status === 'par' && p.ability !== 'quickfeet') s /= 2;

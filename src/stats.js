@@ -79,6 +79,10 @@ export async function weeklyReto(from, to) {
     champs: rows.filter(r => r.nickname).map(r => ({nickname: r.nickname, wins: r.nick_wins})).sort((a, b) => b.wins - a.wins)};
 }
 
+// La encuesta de Pelipper: la abierta (o la recién cerrada) con tu voto y, si ya votaste, el recuento; y votar.
+export const currentPoll = async () => (await rpc('current_poll', {p_player: playerId()}))?.[0] || null;
+export const pollVote = async (poll, option) => (await call('poll_vote', {p_player: playerId(), p_poll: poll, p_option: option})).data === true;
+
 // Avisos de Pelipper (ver src/push.js): la clave pública del remitente, y apuntarse o borrarse con este código.
 export const pushPublicKey = () => rpc('push_public_key', {});
 export const pushSubscribe = async ({endpoint, keys}, lang, tz, hour) =>

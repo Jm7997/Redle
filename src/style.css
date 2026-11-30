@@ -1225,3 +1225,36 @@ body:has(#battle:not([hidden])) footer { color: #c9d0e6; }
 .qr { flex: 0 0 auto; width: 132px; padding: 0; border-radius: 10px; overflow: hidden; border: 2px solid var(--line); background: #fff; }
 .qr svg { display: block; width: 100%; height: auto; }
 .qr-box p { margin: 0; }
+
+/* Dificultad del combate (según cuántos lo ganan ese día) */
+.diff-chip { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; width: fit-content; margin: 0 auto 10px; padding: 4px 14px; border-radius: 20px;
+  border: 2px solid var(--line); background: var(--panel); font-size: 13px; box-shadow: 0 2px 0 var(--line); }
+.diff-chip b { font: 700 15px var(--pixel); }
+.diff-chip span { color: var(--muted); font-weight: 700; }
+.diff-chip.d0 { border-color: #2a9d4a; } .diff-chip.d1 { border-color: #e0a800; } .diff-chip.d2 { border-color: #e8602a; } .diff-chip.d3 { border-color: #d0452f; }
+/* Orden de velocidad: la fila "con su clima" va punteada (solo cuenta si ese clima está en el campo) */
+.speeds li.cond { border-left-style: dashed; background: transparent; outline: 1px dashed var(--line); outline-offset: -1px; }
+.speeds li.cond .sp-name small { font-style: italic; }
+/* Pestaña de velocidades en combate */
+.tabs button.tab-speed { flex: 0 0 auto; padding: 7px 14px; }
+.speed-panel { margin: 0; background: var(--panel); border-radius: 14px; }
+.speed-panel .sp-head { margin: 0 0 6px; font-size: 13px; font-weight: 800; color: var(--muted); }
+.speeds li.act { box-shadow: inset 0 0 0 2px #ffd23f; }
+
+/* La encuesta de Pelipper */
+.poll { margin: 12px 0 0; padding: 10px 12px; border-radius: 14px; border: 3px solid #6aa7e8; background: var(--panel); text-align: left; }
+.poll h4 { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; font: 700 16px var(--pixel); }
+.poll h4 small { color: var(--muted); font-size: 12px; }
+.poll-q { margin: 0 0 8px; font-weight: 800; }
+.poll-opts { display: grid; gap: 6px; }
+.poll-opts button { padding: 8px 12px; border-radius: 12px; border: 2px solid var(--line); background: var(--panel-2); text-align: left; font-weight: 800; }
+.poll-opts button:hover { border-color: #6aa7e8; transform: translateY(-1px); }
+.poll-res { list-style: none; margin: 0 0 4px; padding: 0; display: grid; gap: 4px; }
+.poll-res li { position: relative; display: flex; justify-content: space-between; gap: 8px; padding: 5px 10px; border-radius: 10px; background: var(--panel-2); overflow: hidden; font-size: 14px; font-weight: 700; }
+.poll-res li[data-i] { cursor: pointer; }
+.poll-res li i { position: absolute; inset: 0 auto 0 0; background: #6aa7e855; }
+.poll-res li span, .poll-res li b { position: relative; }
+.poll-res li.mine { box-shadow: inset 0 0 0 2px #ffd23f; }
+.poll-res li.mine span::after { content: ' ✓'; }
+#dlg-news .poll { margin-top: 8px; }
+.weekly:empty { display: none; }

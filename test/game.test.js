@@ -463,3 +463,19 @@ test('dobles: sin EVs del 8-11 al 29-11 y 128 al azar desde el 6-12', () => {
   assert.ok(evs('2026-11-29').every(n => n === 0));
   assert.ok(evs('2026-12-06').every(n => n === 128));
 });
+
+test('desde el 1-12, con Gravedad no te tocan ataques que no se pueden usar (y los días anteriores no cambian)', async () => {
+  const {Dex: D} = await import('@pkmn/sim');
+  const banned = team => team.flatMap(s => s.moves.filter(m => D.forGen(9).moves.get(m).flags.gravity));
+  let gravityDays = 0;
+  for (let t = Date.parse('2026-12-01'); t < Date.parse('2027-12-01'); t += 864e5) {
+    const day = new Date(t).toISOString().slice(0, 10);
+    if (ruleFor(day, 'blue') !== 'gravity') continue;
+    gravityDays++;
+    for (const b of Object.keys(BOSSES)) assert.deepEqual(banned(bossPool(day, b)), [], `${b} ${day}`);
+    assert.deepEqual(banned(leaguePool(day)), []);
+  }
+  assert.ok(gravityDays > 10);
+  // El caso de la carta: el Hitmonlee de Blue del 29-11 sigue igual (los combates de ese día se reproducen).
+  assert.ok(bossPool('2026-11-29', 'blue').find(s => s.species === 'Hitmonlee').moves.includes('highjumpkick'));
+});

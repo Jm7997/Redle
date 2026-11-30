@@ -4,7 +4,7 @@
 //   DISCORD_WEBHOOK=... node scripts/pelipper.mjs [--force] [--weekly]
 //   --force: publica aunque sea por la noche · --weekly: publica también el resumen semanal aunque no sea lunes
 import {today, dayNumber, retoOpen, retoBoss, ruleFor, BOSSES, doublesOpen, duoOf} from '../src/game.js';
-import {dailyStats, dailyTop, weeklyReto} from '../src/stats.js';
+import {dailyStats, dailyTop, weeklyReto, currentPoll} from '../src/stats.js';
 import {SD, FOOTER, post, madridHour} from './discord.mjs';
 
 const ROLE_RETO = '1567593447614062702', ROLE_DOBLES = '1567593641860399124'; // 🔔 Reto del día, 🔔 Dobles del domingo
@@ -38,6 +38,11 @@ try {
       + (best ? `\n⚡ Más rápido · Fastest: **${best.nickname || 'Anónimo'}** (${best.turns} turnos)` : '')});
   }
 } catch (e) { console.log('Sin resumen de ayer:', e.message); }
+// El día que se abre una encuesta nueva, Pelipper la anuncia.
+try {
+  const p = await currentPoll();
+  if (p?.is_open && p.opens === date) fields.push({name: '🗳️ Encuesta de Pelipper · Poll', value: `**${p.question_es}**\n${p.question_en}\n¡Vota en Redle! · Vote on Redle!`});
+} catch (e) { console.log('Sin encuesta:', e.message); }
 
 await post({
   forum: true,
