@@ -71,9 +71,10 @@ export async function sendFeedback({kind, message, contact, context}) {
 // Tus cartas al buzón con su estado y la respuesta de Pelipper: [{id, kind, message, status, reply, created_at, replied_at}] o null.
 export const myLetters = () => rpc('my_letters', {p_player: playerId()});
 
-// Resumen de una semana del reto del día (para Pelipper en Discord): {days: [{day, players, wins}], champs: [{nickname, wins}]} o null.
-export async function weeklyReto(from, to) {
-  const rows = await rpc('weekly_reto', {p_from: from, p_to: to});
+// Resumen de una semana del reto del día en un modo ('reto' = Difícil, 'normal'): {days: [{day, players, wins}],
+// champs: [{nickname, wins}]} o null.
+export async function weeklyReto(from, to, mode = 'reto') {
+  const rows = await rpc('weekly_reto', {p_from: from, p_to: to, p_mode: mode});
   if (!Array.isArray(rows)) return null;
   return {days: rows.filter(r => r.day).map(r => ({day: r.day, players: r.players, wins: r.wins})).sort((a, b) => a.day.localeCompare(b.day)),
     champs: rows.filter(r => r.nickname).map(r => ({nickname: r.nickname, wins: r.nick_wins})).sort((a, b) => b.wins - a.wins)};

@@ -2,6 +2,7 @@
 // private.push_cron (ver supabase/migrations/20261121_push.sql); sin ella no hace nada.
 // Se despliega con verify_jwt desactivado porque se autentica sola con esa contraseña.
 import {vapidKeys, sendPush} from './webpush.js';
+import {dayNumber, retoBoss, rotationAt, TAGLINES} from './roster.js';
 
 const API = 'https://abliyzbjjkkbabmihfey.supabase.co/rest/v1/rpc/';
 const KEY = 'sb_publishable_yQVaB_Xh4fCx8iJS6EJfhQ_bEkehbY1'; // pública por diseño: las funciones exigen la contraseña
@@ -12,20 +13,16 @@ const rpc = async (name: string, body: Record<string, unknown>) => {
   return text ? JSON.parse(text) : null;
 };
 
-// El reto de hoy, igual que src/game.js (today, dayNumber, retoBoss, doublesOpen). Si cambia allí, cambiarlo aquí.
-const RETO_ORDER = ['red', 'cynthia', 'lance', 'wallace', 'leon', 'blue', 'steven', 'iris'];
-// Desde el 30-11-2026, 9 rivales con Ghetsis (RETO_ORDER_9 en game.js).
-const RETO_ORDER_9 = ['ghetsis', 'cynthia', 'lance', 'wallace', 'leon', 'blue', 'steven', 'iris', 'red'];
-const NAMES: Record<string, string> = {red: 'Red', cynthia: 'Cynthia', lance: 'Lance', wallace: 'Wallace', leon: 'Leon', blue: 'Blue', steven: 'Steven', iris: 'Iris', ghetsis: 'Ghetsis'};
-const dayNumber = (d: string) => Math.round((Date.parse(d + 'T00:00:00Z') - Date.UTC(2026, 9, 12)) / 864e5) + 1;
-const wheel = (order: string[], n: number, from: string) => order[((n - dayNumber(from)) % order.length + order.length) % order.length];
+// El reto de hoy sale de roster.js, copia exacta de src/roster.js (un test lo comprueba): si la rotación de campeones
+// cambia allí, se copia aquí y se vuelve a desplegar la función.
+type Line = {name: string; es: string; en: string};
 function todayMessage(lang: string) {
   const date = new Intl.DateTimeFormat('en-CA', {timeZone: 'Europe/Madrid'}).format(new Date());
-  const n = dayNumber(date), id = date >= '2026-11-30' ? wheel(RETO_ORDER_9, n, '2026-11-30') : wheel(RETO_ORDER, n, '2026-11-05'), name = NAMES[id];
-  const her = id === 'cynthia' || id === 'iris', sunday = new Date(date + 'T12:00:00Z').getUTCDay() === 0;
-  return lang === 'es'
-    ? {title: '✉️ ¡Correo urgente de Pelipper!', body: `Reto del día #${n}: ${name} te espera. El mismo equipo para todo el mundo, ¿podrás con ${her ? 'ella' : 'él'}?${sunday ? ' ¡Y hoy hay Combate Doble!' : ''}`}
-    : {title: '✉️ Urgent mail from Pelipper!', body: `Daily challenge #${n}: ${name} awaits. Same team for everyone. Can you beat ${her ? 'her' : 'him'}?${sunday ? ' And it\'s Double Battle day!' : ''}`};
+  const n = dayNumber(date), id = retoBoss(date), es = lang === 'es', t = (TAGLINES as unknown as Record<string, Line>)[id];
+  const rematch = rotationAt(date)?.rematch.includes(id) ? ' ' + TAGLINES.rematch[es ? 'es' : 'en'] : '';
+  const sunday = new Date(date + 'T12:00:00Z').getUTCDay() === 0;
+  return {title: `${es ? 'Reto' : 'Challenge'} #${n}: ${t.name}`,
+    body: t[es ? 'es' : 'en'] + rematch + (sunday ? (es ? ' Y es domingo: también hay Combate Doble.' : " And it's Sunday: Double Battle day too.") : '')};
 }
 
 Deno.serve(async req => {
@@ -45,7 +42,7 @@ Deno.serve(async req => {
       await Promise.all(due.slice(i, i + 25).map(async (s: {endpoint: string; p256dh: string; auth: string; lang: string}) => {
         const msg = todayMessage(s.lang);
         try {
-          const status = await sendPush(s, JSON.stringify({...msg, url: 'https://redle.pages.dev/?vs=reto', tag: 'redle-reto'}), keys);
+          const status = await sendPush(s, JSON.stringify({...msg, url: 'https://redle.pages.dev/', tag: 'redle-reto'}), keys);
           if (status === 404 || status === 410) gone.push(s.endpoint);
           else if (status < 300) sent.push(s.endpoint);
           else failed.push(status);

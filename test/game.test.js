@@ -101,6 +101,25 @@ test('los rivales llevan objeto y contra Red empieza granizando', () => {
   }
 });
 
+// Una elección al azar válida para p1: un ataque (con su mecanismo, si `gimmicks`), un cambio que se pueda hacer o, tras
+// Bendición, a quién revivir.
+function randomChoice(b, rand, gimmicks = false) {
+  const req = b.p1.activeRequest, r = req.active?.[0], options = [];
+  if (req.side?.pokemon?.some(p => p.reviving)) b.p1.pokemon.forEach((p, i) => p.fainted && options.push(`switch ${i + 1}`));
+  else {
+    if (!req.forceSwitch) r.moves.forEach((m, i) => {
+      if (m.disabled) return;
+      options.push(`move ${i + 1}`);
+      if (!gimmicks) return;
+      if (r.canZMove?.[i]) options.push(`move ${i + 1} zmove`);
+      if (r.canMegaEvo) options.push(`move ${i + 1} mega`);
+      if (r.canTerastallize) options.push(`move ${i + 1} terastallize`);
+    });
+    if (req.forceSwitch || !r.trapped && !r.maybeTrapped) b.p1.pokemon.forEach((p, i) => !p.fainted && !p.isActive && options.push(`switch ${i + 1}`));
+  }
+  return options.length ? options[rand(options.length)] : 'default';
+}
+
 test('60 combates por rival con elecciones al azar terminan sin errores y se reproducen igual', () => {
   for (const boss of Object.keys(BOSSES)) {
     for (let d = 0; d < 60; d++) {
@@ -109,11 +128,7 @@ test('60 combates por rival con elecciones al azar terminan sin errores y se rep
       const rand = n => (x = (x * 1103515245 + 12345) % 2147483648) % n;
       play(b, null);
       while (!b.ended && choices.length < 1000) {
-        const req = b.p1.activeRequest;
-        const options = [];
-        if (!req.forceSwitch) req.active[0].moves.forEach((m, i) => !m.disabled && options.push(`move ${i + 1}`));
-        if (req.forceSwitch || !req.active[0].trapped) b.p1.pokemon.forEach((p, i) => !p.fainted && !p.isActive && options.push(`switch ${i + 1}`));
-        const c = options.length ? options[rand(options.length)] : 'default';
+        const c = randomChoice(b, rand);
         assert.ok(play(b, c), `${boss} ${date}: elección rechazada ${c}`);
         choices.push(c);
       }
@@ -156,6 +171,7 @@ test('en la Liga los rivales usan como mucho un mecanismo por combate (≈10 %) 
     for (const [i, boss] of leagueLineup(date).entries()) {
       const key = `liga${i}:${date}`;
       if (boss === 'leon') { assert.deepEqual(bossPlan(key, boss), {kind: 'dynamax', species: 'Charizard'}); continue; }
+      if (BOSSES[boss].gimmicks) continue; // los que traen su propio mecanismo (Geeta y Nemona, Tera; Diantha, Mega; Kukui, Z)
       n++; if (bossPlan(key, boss)) plans++;
       if (d % 4) continue;
       const b = newBattle(key, team, boss); play(b, null); let g = 0;
@@ -448,7 +464,7 @@ test('Ghetsis llega el 30-11: antes no existe para la Liga ni el reto (todo lo a
   assert.equal(bossIds('2026-11-29').length, 8);
   assert.ok(!['2026-11-05', '2026-11-20', '2026-11-29'].some(d => leagueLineup(d).includes('ghetsis')));
   assert.equal(leagueLineup('2026-11-20').join(), 'red,lance,iris,steven,blue');
-  assert.deepEqual(['2026-11-28', '2026-11-29', '2026-11-30', '2026-12-01', '2026-12-09'].map(retoBoss), ['iris', 'red', 'ghetsis', 'cynthia', 'ghetsis']);
+  assert.deepEqual(['2026-11-28', '2026-11-29', '2026-11-30', '2026-12-01', '2026-12-06'].map(retoBoss), ['iris', 'red', 'ghetsis', 'cynthia', 'steven']);
   // Su equipo, tal cual en Blanco y Negro, y un combate completo que se reproduce.
   assert.deepEqual(BOSSES.ghetsis.team.map(s => s.species), ['Cofagrigus', 'Bouffalant', 'Seismitoad', 'Bisharp', 'Eelektross', 'Hydreigon']);
   const date = '2026-11-30', team = retoPool(date, 'ghetsis'), b = newBattle(`reto-${date}`, team, 'ghetsis', undefined, 'g1'), ch = [];
@@ -478,4 +494,155 @@ test('desde el 1-12, con Gravedad no te tocan ataques que no se pueden usar (y l
   assert.ok(gravityDays > 10);
   // El caso de la carta: el Hitmonlee de Blue del 29-11 sigue igual (los combates de ese día se reproducen).
   assert.ok(bossPool('2026-11-29', 'blue').find(s => s.species === 'Hitmonlee').moves.includes('highjumpkick'));
+});
+
+test('reto en dos modos (desde el 2-12): Normal son los mismos 6 que Difícil, entrenados como en competitivo', async () => {
+  const {NORMAL, isReto} = await import('../src/game.js');
+  const dex9 = Dex.forGen(9), sig = s => [s.species, s.item, s.ability, s.moves.join()].join('|');
+  assert.ok(isReto('reto') && isReto('normal') && !isReto('red') && !isReto(null));
+  for (const date of ['2026-12-02', '2026-12-03', '2026-12-10', '2027-01-05']) {
+    const hard = retoPool(date), normal = retoPool(date, retoBoss(date), NORMAL.id);
+    assert.deepEqual(normal.map(sig), hard.map(sig), date);
+    assert.ok(hard.every(s => !Object.values(s.evs).some(Boolean)), date);
+    for (const s of normal) {
+      assert.equal(Object.values(s.evs).reduce((a, b) => a + b, 0), 508, s.species);
+      assert.ok(Object.values(s.evs).every(v => v <= 252), s.species);
+      const n = dex9.natures.get(s.nature);
+      assert.ok(n.plus && n.minus, `${s.species}: ${s.nature}`);
+    }
+    assert.deepEqual(poolOf('normal', date), normal);
+  }
+  // Con Espacio Raro como regla del día, todos lo más lentos posible: Velocidad 0 y una naturaleza que la baja.
+  const tr = Array.from({length: 60}, (_, i) => new Date(Date.parse('2026-12-02T12:00:00Z') + i * 864e5).toISOString().slice(0, 10)).find(d => ruleFor(d, retoBoss(d)) === 'trickroom');
+  for (const s of retoPool(tr, retoBoss(tr), NORMAL.id)) {
+    assert.equal(s.ivs.spe, 0, s.species);
+    assert.equal(dex9.natures.get(s.nature).minus, 'spe', s.species);
+  }
+});
+
+test('rotación de campeones (desde el 7-12): Red siempre, 8 en activo, la Liga con 5 de ellos, el reto de entre ellos y nunca dos días seguidos', async () => {
+  const {activeIds, bossActive, bossOpen, rotationAt, ROSTER_MAX, nextActive} = await import('../src/game.js');
+  assert.equal(rotationAt('2026-12-06'), null);
+  assert.equal(activeIds('2026-12-06').length, 9);
+  let prev = retoBoss('2026-11-05');
+  const seen = new Set();
+  for (let t = Date.parse('2026-11-06T12:00:00Z'); t < Date.parse('2028-01-01T12:00:00Z'); t += 864e5) {
+    const d = new Date(t).toISOString().slice(0, 10), boss = retoBoss(d);
+    assert.notEqual(boss, prev, `${d}: ${boss} dos días seguidos`);
+    prev = boss;
+    if (d < '2026-12-07') continue;
+    const on = activeIds(d), s = rotationAt(d);
+    assert.ok(on.includes('red'), d);
+    assert.equal(on.length, ROSTER_MAX, d);
+    assert.equal(new Set(s.order).size, s.order.length, d);
+    assert.ok(on.includes(boss) && on.every(id => bossOpen(id, d)), d);
+    assert.ok(s.rematch.every(id => BOSSES[id].rematch && on.includes(id)), `${d}: revancha ${s.rematch}`);
+    assert.ok(leagueLineup(d).every(id => on.includes(id)), d);
+    on.forEach(id => seen.add(id));
+  }
+  assert.equal(seen.size, Object.keys(BOSSES).length); // nadie se queda fuera para siempre
+  assert.equal(ROSTER_MAX, 8);
+  assert.ok(!bossActive('leon', '2026-12-07') && bossActive('alder', '2026-12-07') && !bossActive('alder', '2026-12-06'));
+  assert.equal(nextActive('leon', '2026-12-07'), '2027-01-04');
+  assert.deepEqual(['2026-12-06', '2026-12-07', '2026-12-21'].map(retoBoss), ['steven', 'red', 'red']); // Red abre cada temporada
+  // De una temporada a la siguiente entran 4 y salen 4.
+  const a = new Set(rotationAt('2026-12-07').order), b = rotationAt('2026-12-21').order;
+  assert.equal(b.filter(id => !a.has(id)).length, 4);
+});
+
+test('semanas de revancha: equipos de los juegos, solo en su temporada, y combates completos que se reproducen', async () => {
+  const {rematchOn} = await import('../src/game.js');
+  // El primer día de revancha de cada uno (van por turnos, una por temporada).
+  const first = id => { for (let t = Date.parse('2026-12-07T12:00:00Z'); t < Date.parse('2027-12-31T12:00:00Z'); t += 864e5) { const d = new Date(t).toISOString().slice(0, 10); if (rematchOn(id, d)) return d; } };
+  const dex9 = Dex.forGen(9), when = Object.fromEntries(['lance', 'ghetsis', 'cynthia', 'iris'].map(id => [id, first(id)]));
+  assert.equal(when.lance, '2026-12-07');
+  for (const [id, date] of Object.entries(when)) {
+    const b = BOSSES[id];
+    assert.ok(rematchOn(id, date) && !rematchOn(id, '2026-12-06'), id);
+    assert.deepEqual(teamOf(id, date).map(s => s.species), b.rematch.team.map(s => s.species), id);
+    assert.deepEqual(teamOf(id, '2026-12-01').map(s => s.species), b.team.map(s => s.species), id);
+    for (const s of b.rematch.team) {
+      assert.ok(dex9.species.get(s.species).exists && dex9.abilities.get(s.ability).exists, `${id} ${s.species}`);
+      assert.ok(!s.item || dex9.items.get(s.item).exists, `${id} ${s.item}`);
+      assert.ok(s.moves.length === 4 && s.moves.every(m => dex9.moves.get(m).exists), `${id} ${s.moves}`);
+    }
+    for (let k = 0; k < 12; k++) {
+      const key = `azar-${k}-${date}`, team = dailyPool(key, id), bt = newBattle(key, team, id), choices = [];
+      let x = k + 7;
+      const rand = n => (x = (x * 1103515245 + 12345) % 2147483648) % n;
+      play(bt, null);
+      assert.deepEqual(bt.p2.pokemon.map(p => p.species.name.replace(/-.*/, '')), b.rematch.team.map(s => s.species.replace(/-.*/, '')), id);
+      while (!bt.ended && choices.length < 1000) {
+        const c = randomChoice(bt, rand);
+        assert.ok(play(bt, c), `${id} ${key}: elección rechazada ${c}`);
+        choices.push(c);
+      }
+      assert.ok(bt.ended, `${id} ${key} no termina`);
+      if (k % 4 === 0) assert.equal(replay(key, team, choices, id).turn, bt.turn);
+    }
+  }
+  // Lance vuelve con los Pokémon con los que se estrenó Redle (hasta el 14-10), ahora en el orden del juego.
+  assert.deepEqual(teamOf('lance', when.lance).map(s => s.species), ['Gyarados', 'Salamence', 'Altaria', 'Charizard', 'Garchomp', 'Dragonite']);
+  assert.deepEqual(teamOf('lance', '2026-10-13').map(s => s.species), ['Gyarados', 'Salamence', 'Garchomp', 'Altaria', 'Charizard', 'Dragonite']);
+});
+
+test('Pelipper usa la misma rotación que el juego: su roster.js es una copia exacta y conoce a todos los campeones', async () => {
+  const fs = await import('node:fs');
+  assert.equal(fs.readFileSync('supabase/functions/pelipper-push/roster.js', 'utf8'), fs.readFileSync('src/roster.js', 'utf8'),
+    'copia src/roster.js en supabase/functions/pelipper-push/ y vuelve a desplegar la función');
+  const {TAGLINES} = await import('../src/roster.js');
+  for (const [id, b] of Object.entries(BOSSES)) assert.equal(TAGLINES[id]?.name, b.name, id);
+});
+
+test('los siete del 7-12 (Alder, Diantha, Kukui, Silver, Geeta, Nemona, Giovanni): equipos del juego, sus mecanismos y también los tuyos', async () => {
+  const {bossOpen, bossPlan} = await import('../src/game.js');
+  const dex9 = Dex.forGen(9), NEW = ['alder', 'diantha', 'kukui', 'silver', 'geeta', 'nemona', 'giovanni'], date = '2026-12-08';
+  const used = {mega: 0, zmove: 0, tera: 0, mine: 0};
+  for (const id of NEW) {
+    const b = BOSSES[id];
+    assert.ok(!bossOpen(id, '2026-12-06') && bossOpen(id, '2026-12-07'), id);
+    assert.equal(b.team.length, 6, id);
+    for (const s of b.team) {
+      assert.ok(dex9.species.get(s.species).exists && dex9.abilities.get(s.ability).exists && dex9.items.get(s.item).exists, `${id} ${s.species}`);
+      assert.ok(s.moves.length === 4 && s.moves.every(m => dex9.moves.get(m).exists), `${id} ${s.moves}`);
+    }
+    // Tu equipo: contra Diantha, alguien con su megapiedra; contra Kukui, alguien con su cristal Z; contra Geeta y Nemona, tipo Tera.
+    for (const d of ['2026-12-08', '2026-12-15', '2027-02-01']) {
+      const mine = bossPool(d, id);
+      if (id === 'diantha') assert.ok(mine.slice(0, 6).some(s => dex9.items.get(s.item).megaStone), d);
+      if (id === 'kukui') assert.ok(mine.slice(0, 6).some(s => dex9.items.get(s.item).zMove), d);
+      if (b.gimmicks?.includes('tera')) assert.ok(mine.every(s => s.teraType), d);
+    }
+    for (let k = 0; k < 8; k++) {
+      const key = `azar-${k}-${date}`, team = bossPool(date, id).slice(0, 6), bt = newBattle(key, team, id), choices = [];
+      let x = k + 3;
+      const rand = n => (x = (x * 1103515245 + 12345) % 2147483648) % n;
+      play(bt, null);
+      while (!bt.ended && choices.length < 1000) {
+        const c = k % 2 ? aiChoice(bt, 'p1') || 'default' : randomChoice(bt, rand, true); // la mitad, la IA juega por ti
+        assert.ok(play(bt, c), `${id} ${key}: elección rechazada ${c}`);
+        choices.push(c);
+      }
+      assert.ok(bt.ended, `${id} ${key} no termina`);
+      const log = bt.log.join('\n');
+      if (/\|-mega\|p2a/.test(log)) used.mega++;
+      if (/\|-zpower\|p2a/.test(log)) used.zmove++;
+      if (/\|-terastallize\|p2a: (Glimmora|Meowscarada)\|/.test(log)) used.tera++;
+      if (/\|-(mega|zpower|terastallize)\|p1a/.test(log)) used.mine++;
+      assert.ok(!/\|-terastallize\|p2a: (?!Glimmora|Meowscarada)/.test(log), `${id}: teracristaliza otro que no es su as`);
+      if (k % 4 === 0) assert.equal(replay(key, team, choices, id).turn, bt.turn);
+    }
+  }
+  // Geeta y Nemona teracristalizan a su as cuando sale (que no siempre llega: se juega hasta verlo, con la IA por ti).
+  for (const [id, ace] of [['geeta', 'Glimmora'], ['nemona', 'Meowscarada']]) {
+    for (let k = 0; k < 60 && !used[id]; k++) {
+      const key = `as-${k}-${date}`, bt = newBattle(key, bossPool(date, id).slice(0, 6), id);
+      play(bt, null);
+      for (let g = 0; !bt.ended && g < 400; g++) play(bt, aiChoice(bt, 'p1') || 'default');
+      if (bt.log.some(l => l.startsWith(`|-terastallize|p2a: ${ace}|`))) used[id] = true;
+    }
+  }
+  // Diantha megaevoluciona, Kukui usa su movimiento Z y Geeta y Nemona teracristalizan a su as; y tú también puedes.
+  assert.ok(used.mega && used.zmove && used.geeta && used.nemona && used.mine, JSON.stringify(used));
+  assert.deepEqual(bossPlan('x', 'geeta'), {kind: 'tera', species: 'Glimmora'});
 });

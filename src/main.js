@@ -2,9 +2,9 @@
 // resultado, repeticiones compartibles y ajustes.
 import {Dex} from '@pkmn/sim';
 import {Sprites, Icons} from '@pkmn/img';
-import {today, msToNext, dayNumber, dailyPool, leaguePool, leagueLineup, ruleFor, battleGimmicks, teamOf, BOSSES, LEAGUE, DOUBLES, duoOf, nextSunday, doublesOpen, poolOf, pokedexList, play, replay, typeMultiplier, RETO, retoOpen, retoBoss, retoPool, bossPool, PICK, turnLuck, moveType, bossOpen, realSpeed, WEATHER_SPEED} from './game.js';
+import {today, msToNext, dayNumber, dailyPool, leaguePool, leagueLineup, ruleFor, battleGimmicks, teamOf, BOSSES, LEAGUE, DOUBLES, duoOf, nextSunday, doublesOpen, poolOf, pokedexList, play, replay, typeMultiplier, RETO, NORMAL, isReto, retoOpen, retoBoss, retoPool, bossPool, PICK, turnLuck, moveType, bossOpen, bossActive, nextActive, rematchOn, rotationAt, debutOn, realSpeed, WEATHER_SPEED} from './game.js';
 import {SEASONS, seasonOf, seasonDaysLeft} from './seasons.js';
-import {T, LANG, setLang, setBoss, ruleHtml, typeName, moveName, itemName, abilityName, moveDesc, abilityDesc, itemDesc, loadDescs, itemIcon, FIELD_ICON, FIELD_INFO, RULE_TEXT, RULE_ICON} from './i18n.js';
+import {T, LANG, setLang, setBoss, bossWhere, ruleHtml, typeName, moveName, itemName, abilityName, moveDesc, abilityDesc, itemDesc, loadDescs, itemIcon, FIELD_ICON, FIELD_INFO, RULE_TEXT, RULE_ICON} from './i18n.js';
 import {audio, setMusic, setSfx, playMusic, jingle, sfx, cry, lowHpAlarm, setTension} from './audio.js';
 import {NEWS} from './news.js';
 import {qrSvg} from './qr.js';
@@ -37,8 +37,16 @@ const STAGES = {
   // Ghetsis: el Castillo de N (la biblioteca de Showdown es lo más parecido a sus salas), con los colores del Equipo Plasma.
   ghetsis: {era: 'gen5ani', sprite: 'ghetsis', emoji: '🛡️', bg: G6 + 'bg-library.jpg', music: ['bw-trainer', 'bw-subway-trainer', 'bw2-homika-dogars'], colors: ['#3b4d8c', '#19224f', '#a7b4ec', '#34468a', '#151c45']},
   leon: {era: 'ani', sprite: 'leon', emoji: '🔥', bg: G6 + 'bg-darkcity.jpg', music: ['sm-rival', 'xy-rival', 'sm-trainer', 'xy-trainer'], colors: ['#b5142f', '#560715', '#f2c54a', '#a8122b', '#4a0612']},
+  // Desde el 7-12-2026. Cada uno en lo más parecido a su sitio que tiene Showdown, con su música y sus colores.
+  alder: {era: 'gen5ani', sprite: 'alder', emoji: '🦋', bg: G6 + 'bg-darkmeadow.jpg', music: ['bw-rival', 'bw-trainer', 'bw2-rival'], colors: ['#c8641e', '#6b3410', '#f2b27a', '#b45a1c', '#5c2c0d']},
+  diantha: {era: 'ani', sprite: 'diantha', emoji: '🎬', bg: G6 + 'bg-aquacordetown.jpg', music: ['xy-rival', 'xy-trainer', 'spl-elite4'], colors: ['#d14f8c', '#6e2349', '#f5b3d2', '#bb4880', '#5c1d3d']},
+  kukui: {era: 'ani', sprite: 'kukui', emoji: '🌺', bg: G6 + 'bg-beach.jpg', music: ['sm-rival', 'sm-trainer', 'spl-elite4'], colors: ['#1f9e8a', '#0d5248', '#8fe0d2', '#1b8c7a', '#0b443c']},
+  silver: {era: 'gen5ani', sprite: 'silver', emoji: '⚔️', bg: G6 + 'bg-dampcave.jpg', music: ['hgss-johto-trainer', 'spl-elite4', 'hgss-kanto-trainer'], colors: ['#7d8796', '#3a414c', '#c9d1dc', '#6f7987', '#2f353f']},
+  geeta: {era: 'ani', sprite: 'geeta', emoji: '☀️', bg: G6 + 'bg-desert.jpg', music: ['spl-elite4', 'sm-trainer', 'xy-trainer'], colors: ['#b8901c', '#5c4609', '#f0d27a', '#a5801a', '#4d3a07']},
+  nemona: {era: 'ani', sprite: 'nemona-v', emoji: '⚡', bg: G6 + 'bg-meadow.jpg', music: ['sm-rival', 'xy-rival', 'bw2-rival'], colors: ['#e0782a', '#783a0c', '#f8bf8a', '#c96a24', '#64300a']},
+  giovanni: {era: 'gen5ani', sprite: 'giovanni', emoji: '🚀', bg: G6 + 'bg-orasdesert.jpg', music: ['bw2-kanto-gym-leader', 'hgss-kanto-trainer', 'spl-elite4'], colors: ['#a3192a', '#3b070d', '#e8939c', '#8f1624', '#320509']},
 };
-const SHE = new Set(['cynthia', 'iris']); // campeonas: "her" en inglés
+const SHE = new Set(['cynthia', 'iris', 'diantha', 'geeta', 'nemona']); // campeonas: "her" en inglés
 const keyOf = mode => `redle:v11:${mode}`;
 const TODAY = today();
 const DAY = dayNumber(TODAY);
@@ -48,7 +56,7 @@ const params = new URLSearchParams(location.search);
 // ---------- repeticiones compartibles ----------
 // El combate es determinista: basta con el modo, la fecha, la ronda, el orden del equipo y las elecciones.
 // Se codifican en el #hash del enlace. Todo lo que llega por el enlace se valida antes de usarlo.
-const GIMMICK_TOKEN = {terastallize: 't', mega: 'm', dynamax: 'x'};
+const GIMMICK_TOKEN = {terastallize: 't', mega: 'm', dynamax: 'x', zmove: 'z'};
 // Una elección por Pokémon en el campo (en dobles van dos, separadas por "+"): m1, m1t, m12, m1-2 (ataque a un objetivo), s3, p.
 const packOne = c => c === 'default' ? 'd' : c === 'forfeit' ? 'f' : c === 'pass' ? 'p' : c[0] + c.split(' ')[1] + (GIMMICK_TOKEN[c.split(' ')[2]] || c.split(' ')[2] || '');
 const packChoices = cs => cs.map(c => c.split(', ').map(packOne).join('+')).join('.');
@@ -62,8 +70,8 @@ function parseReplay(hash) {
   try {
     const raw = JSON.parse(decodeURIComponent(escape(atob(m[1].replace(/-/g, '+').replace(/_/g, '/')))));
     const mode = String(raw.m), date = String(raw.d), round = raw.r | 0, picks = raw.p, tokens = String(raw.c).split('.');
-    if (mode !== 'liga' && mode !== DOUBLES.id && mode !== RETO.id && !bossOpen(mode, String(raw.d))) return null;
-    if (mode === RETO.id && !retoOpen(date)) return null;
+    if (mode !== 'liga' && mode !== DOUBLES.id && !isReto(mode) && !bossActive(mode, String(raw.d))) return null;
+    if (isReto(mode) && !retoOpen(date)) return null;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > TODAY) return null; // nunca combates de días futuros
     if (round < 0 || round >= LEAGUE.rounds || (mode !== 'liga' && round)) return null;
     if (!Array.isArray(picks)) return null;
@@ -72,7 +80,7 @@ function parseReplay(hash) {
     const okPicks = size > PICK.pick ? picks.length === PICK.pick && new Set(picks).size === PICK.pick && picks.every(p => Number.isInteger(p) && p >= 0 && p < size)
       : [...picks].sort().join() === '0,1,2,3,4,5';
     if (!okPicks) return null;
-    if (tokens.length > 1000 || !tokens.every(t => /^(m[1-4][tmx]?|m[1-4]-?[12]|s[1-6]|p|d|f)(\+(m[1-4]-?[12]?|s[1-6]|p))?$/.test(t))) return null;
+    if (tokens.length > 1000 || !tokens.every(t => /^(m[1-4][tmxz]?|m[1-4]-?[12]|s[1-6]|p|d|f)(\+(m[1-4]-?[12]?|s[1-6]|p))?$/.test(t))) return null;
     const fromToken = Object.fromEntries(Object.entries(GIMMICK_TOKEN).map(([k, v]) => [v, ' ' + k]));
     const unpack = t => t === 'd' ? 'default' : t === 'f' ? 'forfeit' : t === 'p' ? 'pass' : (t[0] === 'm' ? 'move ' : 'switch ') + t[1] + (fromToken[t[2]] || (t.length > 2 ? ' ' + t.slice(2) : ''));
     const choices = tokens.map(t => t.split('+').map(unpack).join(', '));
@@ -91,14 +99,21 @@ const readJSON = k => { try { return JSON.parse(ls.get(k) || '{}') || {}; } catc
 // Reto del día (desde el 5-11-2026): sin modo en el enlace se juega el reto, y hasta terminarlo (ganar o gastar los
 // intentos) los demás rivales esperan. Su rival protagonista no tiene pestaña propia ese día: es el reto.
 const RETO_ON = retoOpen(TODAY), RETO_BOSS = RETO_ON ? retoBoss(TODAY) : null;
-// Basta con haber terminado un intento (ganado o perdido): obligar a gastar los 3 con un equipo difícil echaba a la gente.
-const retoDone = () => { const d = readJSON(keyOf(RETO.id)).days?.[TODAY]; return !!(d?.closed || d?.result || (d?.attempt || 1) > 1); };
+// Basta con haber terminado un intento (ganado o perdido) en cualquiera de sus dos modos: obligar a gastar los 3 con un
+// equipo difícil echaba a la gente.
+const retoDone = () => [RETO.id, NORMAL.id].some(m => { const d = readJSON(keyOf(m)).days?.[TODAY]; return !!(d?.closed || d?.result || (d?.attempt || 1) > 1); });
+// Con qué modo se abre el reto: el último que elegiste. Si nunca has elegido, Difícil si ya jugabas (es el de siempre)
+// y Normal si eres nuevo. En los enlaces, ?vs=reto es Difícil y ?vs=normal, Normal; sin ?vs=, el tuyo.
+const retoPref = () => { const m = ls.get('redle:retomodo'); return isReto(m) ? m : Object.keys(readJSON(keyOf(RETO.id)).days || {}).length ? RETO.id : NORMAL.id; };
 const vs = params.get('vs');
-const asked = REPLAY ? REPLAY.mode : vs === 'liga' || vs === DOUBLES.id || bossOpen(vs, TODAY) || vs === RETO.id && RETO_ON ? vs : RETO_ON ? RETO.id : 'red';
-const GATED = RETO_ON && !REPLAY && asked !== RETO.id && (asked === RETO_BOSS || !retoDone() && !params.has('practica'));
-const MODE = GATED ? RETO.id : asked;
-if (GATED && vs) history.replaceState(null, '', `${location.pathname}?vs=${RETO.id}`);
-const LIGA = MODE === 'liga', DOUBLE = MODE === DOUBLES.id, IS_RETO = MODE === RETO.id;
+const asked = REPLAY ? REPLAY.mode : vs === 'liga' || vs === DOUBLES.id || bossActive(vs, TODAY) || isReto(vs) && RETO_ON ? vs : RETO_ON ? retoPref() : 'red';
+const GATED = RETO_ON && !REPLAY && !isReto(asked) && (asked === RETO_BOSS || !retoDone() && !params.has('practica'));
+const MODE = GATED ? retoPref() : asked;
+if (GATED && vs) history.replaceState(null, '', `${location.pathname}?vs=${MODE}`);
+const LIGA = MODE === 'liga', DOUBLE = MODE === DOUBLES.id, IS_RETO = isReto(MODE);
+if (IS_RETO && !REPLAY) ls.set('redle:retomodo', MODE);
+// Un campeón que esta temporada descansa (rotación de campeones): se cuenta cuándo vuelve.
+const RESTING = !REPLAY && BOSSES[vs] && bossOpen(vs, TODAY) && !bossActive(vs, TODAY) ? vs : null;
 // Los dobles solo se juegan los domingos: el resto de la semana su pestaña enseña quién viene y ofrece la revancha
 // del domingo pasado (?vs=dobles&revancha=semilla): su dupla, su equipo y su regla, como práctica que no cuenta.
 const LAST_SUNDAY = new Date(Date.parse(nextSunday(TODAY) + 'T12:00:00Z') - 7 * 864e5).toISOString().slice(0, 10);
@@ -110,7 +125,7 @@ const ARCH_RAW = params.get('archivo'), DUEL_RAW = params.get('duelo');
 const ARCHIVE = IS_RETO && !REPLAY && /^\d{4}-\d\d-\d\d$/.test(ARCH_RAW || '') && retoOpen(ARCH_RAW) && ARCH_RAW <= TODAY && retoDone() ? ARCH_RAW : null;
 const DUEL_M = ARCHIVE && /^([a-z0-9]{10})-([1-3])-([01])-(\d{1,3})-([0-6])$/.exec(DUEL_RAW || '');
 const DUEL = DUEL_M ? {luck: DUEL_M[1], attempt: +DUEL_M[2], won: DUEL_M[3] === '1', turns: +DUEL_M[4], kos: +DUEL_M[5],
-  key: `reto-${ARCHIVE}${+DUEL_M[2] > 1 ? '~' + DUEL_M[2] : ''}`} : null;
+  key: `${MODE}-${ARCHIVE}${+DUEL_M[2] > 1 ? '~' + DUEL_M[2] : ''}`} : null;
 // Un duelo antes de jugar el reto de hoy: se guarda para aceptarlo al terminar el primer intento.
 if (DUEL_RAW && IS_RETO && !REPLAY && !retoDone()) ls.set('redle:duelo', location.search);
 const KEY = keyOf(MODE);
@@ -123,13 +138,14 @@ const PRACTICE = REMATCH || (ARCHIVE ? 'archivo' + Math.random().toString(36).sl
 const TEAM = PRACTICE && dailyResult === 'win' ? params.get('equipo') || 'hoy' : 'hoy';
 const POOL_DATE = REPLAY ? REPLAY.date : REMATCH ? LAST_SUNDAY : ARCHIVE || (TEAM === 'hoy' ? TODAY : 'equipo-' + TEAM);
 const RULE_DATE = REPLAY ? REPLAY.date : REMATCH ? LAST_SUNDAY : ARCHIVE || TODAY; // la práctica conserva la regla del día
-// En dobles la clave de práctica lleva la fecha: de ella sale la dupla del domingo.
-const DATE = REPLAY ? REPLAY.date : PRACTICE ? `practica-${PRACTICE}${DOUBLE ? '-' + (REMATCH ? LAST_SUNDAY : TODAY) : ''}` : TODAY;
+// La clave de práctica lleva la fecha: de ella salen la dupla del domingo y el equipo del rival (el de revancha, si
+// esa temporada viene con él). Antes del 2-12-2026 solo la llevaban los dobles.
+const DATE = REPLAY ? REPLAY.date : PRACTICE ? `practica-${PRACTICE}-${RULE_DATE}` : TODAY;
 // Práctica de la Liga desde una ronda (?ronda=N): para reintentar solo el combate en el que caíste.
 const START_ROUND = LIGA && PRACTICE ? Math.min(Math.max(parseInt(params.get('ronda'), 10) || 0, 0), LEAGUE.rounds - 1) : 0;
 // En el reto, el rival sale de la fecha del reto (no de la clave de práctica) y el equipo son 8 para elegir 6.
 const LINEUP = LIGA ? leagueLineup(REPLAY ? REPLAY.date : TODAY) : IS_RETO ? [retoBoss(RULE_DATE)] : [MODE];
-const POOL = LIGA ? leaguePool(POOL_DATE) : IS_RETO ? retoPool(POOL_DATE, LINEUP[0]) : DOUBLE ? dailyPool(POOL_DATE, MODE) : bossPool(POOL_DATE, MODE);
+const POOL = LIGA ? leaguePool(POOL_DATE) : IS_RETO ? retoPool(POOL_DATE, LINEUP[0], MODE) : DOUBLE ? dailyPool(POOL_DATE, MODE) : bossPool(POOL_DATE, MODE);
 // Te tocan 8 y eliges 6 (contra cada campeón desde el 6-11; el reto, solo el día del estreno): se eligen a mano y en orden.
 const PICKING = POOL.length > PICK.pick;
 const rand = () => Math.random().toString(36).slice(2, 8);
@@ -138,7 +154,7 @@ const rand = () => Math.random().toString(36).slice(2, 8);
 const newLuck = () => Array.from(crypto.getRandomValues(new Uint8Array(10)), n => (n % 36).toString(36)).join('');
 const goPractice = (team, ronda) => { location.search = `?vs=${MODE}&practica=${rand()}&equipo=${team}${ronda ? `&ronda=${ronda}` : ''}`; };
 const goRematch = () => { location.search = `?vs=${DOUBLES.id}&revancha=${rand()}`; };
-const goArchive = (d, duel) => { location.search = `?vs=${RETO.id}&archivo=${d}${duel ? `&duelo=${duel}` : ''}`; };
+const goArchive = (d, duel) => { location.search = `?vs=${MODE}&archivo=${d}${duel ? `&duelo=${duel}` : ''}`; };
 const goToday = () => { location.href = `${location.pathname}?vs=${MODE}`; };
 if ((params.has('practica') || params.has('revancha') || params.has('archivo')) && !PRACTICE && !REPLAY) history.replaceState(null, '', `${location.pathname}?vs=${MODE}`);
 let speed = +(ls.get('redle:speed') || 2); // rápido por defecto: quien repite quiere ir al grano
@@ -158,7 +174,7 @@ if (DUEL) rec().luck = DUEL.luck; // el duelo se juega con los dados de tu amigo
 const TRIES_FROM = '2026-10-24';
 const maxTries = () => REPLAY || PRACTICE || LIGA || DATE < TRIES_FROM ? 1 : 3;
 const attempt = () => REPLAY ? REPLAY.attempt : LIGA ? 1 : day().attempt || 1;
-const battleKey = () => DUEL ? DUEL.key : LIGA ? `liga${round()}:${DATE}` : (IS_RETO ? 'reto-' : '') + (attempt() > 1 ? `${DATE}~${attempt()}` : DATE);
+const battleKey = () => DUEL ? DUEL.key : LIGA ? `liga${round()}:${DATE}` : (IS_RETO ? MODE + '-' : '') + (attempt() > 1 ? `${DATE}~${attempt()}` : DATE);
 
 // ---------- rival actual ----------
 let OPP, B, STAGE, RULE, GIMMICKS = [];
@@ -198,7 +214,9 @@ function setOpponent(id) {
     im.hidden = !face;
     if (face) { im.src = `${SD}sprites/trainers/${face}.png`; im.alt = B.name; }
   });
-  document.querySelectorAll('.boss-name').forEach(e => (e.textContent = B.name));
+  // Con su equipo de revancha (rotación de campeones), se ve ya en la pantalla de equipo.
+  const rematch = !duo && rematchOn(id, day);
+  document.querySelectorAll('.boss-name').forEach(e => (e.innerHTML = B.name + (rematch ? ` <small class="rm-tag">${T.rematchBadge}</small>` : '')));
   loadArenaBg(STAGE.bg);
   document.querySelectorAll('[data-i18n]').forEach(e => (e.innerHTML = T[e.dataset.i18n]));
   // Con el reto del día, su explicación ya cuenta lo del equipo diario: fuera la primera línea, que repetía lo mismo.
@@ -218,17 +236,20 @@ const markOf = id => {
 };
 const SUNDAY = doublesOpen(TODAY), NEXT_DUO = duoOf(TODAY);
 const duoTab = {id: DOUBLES.id, name: T.doublesTab, sprites: NEXT_DUO.trainers.map(t => `${SD}sprites/trainers/${STAGES[t].sprite}.png`)};
-const tabs = [...Object.values(BOSSES).filter(b => b.id !== RETO_BOSS && bossOpen(b.id, TODAY)).map(b => ({id: b.id, name: b.name, img: `${SD}sprites/trainers/${STAGES[b.id].sprite}.png`})), {id: 'liga', name: T.league, img: ''}];
+// Solo los campeones en activo (rotación de campeones); los que vienen con su equipo de revancha lo dicen debajo.
+const tabs = [...Object.values(BOSSES).filter(b => b.id !== RETO_BOSS && bossActive(b.id, TODAY)).map(b => ({id: b.id, name: b.name, img: `${SD}sprites/trainers/${STAGES[b.id].sprite}.png`, sub: rematchOn(b.id, TODAY) ? T.rematchBadge : ''})), {id: 'liga', name: T.league, img: ''}];
 tabs.splice(SUNDAY ? 0 : tabs.length, 0, duoTab); // el domingo, la primera
 // El reto del día va el primero, con su rival; hasta terminarlo, el resto tiene candado (y un toque explica por qué).
-if (RETO_ON) tabs.unshift({id: RETO.id, name: T.retoTab, img: `${SD}sprites/trainers/${STAGES[RETO_BOSS].sprite}.png`, sub: BOSSES[RETO_BOSS].name});
+if (RETO_ON) tabs.unshift({id: IS_RETO ? MODE : retoPref(), name: T.retoTab, img: `${SD}sprites/trainers/${STAGES[RETO_BOSS].sprite}.png`, sub: BOSSES[RETO_BOSS].name});
 const TABS_LOCKED = RETO_ON && !REPLAY && !retoDone();
-const lockedTab = id => TABS_LOCKED && id !== RETO.id;
+const lockedTab = id => TABS_LOCKED && !isReto(id);
 $('#bosses').innerHTML = tabs.map(b =>
   `<a href="?vs=${b.id}" class="boss-tab ${b.id}${b.id === MODE ? ' on' : ''}${b.sprites && SUNDAY ? ' live' : ''}${lockedTab(b.id) ? ' locked' : ''}">${b.sprites ? `<span class="duo-faces">${b.sprites.map(u => `<img src="${u}" alt="" width="40" height="40">`).join('')}</span>` : b.img ? `<img src="${b.img}" alt="" width="40" height="40">` : `<span class="liga-icon">${itemIcon('Master Ball')}</span>`}
-    <span><b>${b.name}</b><small>${b.sub || (b.sprites ? (SUNDAY ? T.doublesToday : T.doublesSoon) : b.id === MODE ? (LIGA ? T.leagueWhere : T.where) : '')}</small></span><i>${lockedTab(b.id) ? '🔒' : markOf(b.id)}</i></a>`).join('');
+    <span><b>${b.name}</b><small>${b.sub || (b.sprites ? (SUNDAY ? T.doublesToday : T.doublesSoon) : b.id === MODE ? (LIGA ? T.leagueWhere : T.where) : '')}</small></span><i>${lockedTab(b.id) ? '🔒' : markOf(b.id)}</i></a>`).join('')
+  // Al final, la lista de todos los campeones: quién está, quién descansa y cuándo vuelve.
+  + `<button type="button" class="boss-tab champs-tab" id="btn-champs-tab"><span class="liga-icon">${itemIcon('Premier Ball')}</span><span><b>${T.champsTab}</b><small></small></span><i></i></button>`;
 // Con candado no se va a ningún sitio: se recuerda que primero va el reto del día (también en el aviso del domingo).
-document.addEventListener('click', e => { if (e.target.closest('.boss-tab.locked, #sunday-banner.locked')) { e.preventDefault(); sfx('click'); toast(T.retoFirst); } });
+document.addEventListener('click', e => { if (e.target.closest('.boss-tab.locked, #sunday-banner.locked, .champ.locked')) { e.preventDefault(); sfx('click'); toast(T.retoFirst); } });
 // Aviso del domingo en las demás pestañas (solo en la pantalla de equipo, no a mitad de combate).
 function showBanner() { return !DOUBLE && !REPLAY && !PRACTICE; }
 {
@@ -371,7 +392,7 @@ function slot(set, tag) {
     <div class="top">${sp.name}<small>${T.level}${set.level}</small></div>
     <div class="types">${sp.types.map(typeBadge).join('')}</div>
     <div class="mini-hp"><i></i></div>
-    <div class="sub">${set.item ? itemTip(set.item) : ''}<span class="ab">${set.item ? ' · ' : ''}${abilityTip(set.ability)}</span>${set.teraType && GIMMICKS.includes('tera') && !B.team.includes(set) ? ` · ${T.teraLabel} ${typeBadge(set.teraType)}` : ''}${set.gigantamax ? ` <span class="gmax-tag">${T.gmaxTag}</span>` : ''}</div>
+    <div class="sub">${set.item ? itemTip(set.item) : ''}<span class="ab">${set.item ? ' · ' : ''}${abilityTip(set.ability)}</span>${set.teraType && GIMMICKS.includes('tera') ? ` · ${T.teraLabel} ${typeBadge(set.teraType)}` : ''}${set.gigantamax ? ` <span class="gmax-tag">${T.gmaxTag}</span>` : ''}</div>
     ${statsRow(finalStats(set), set.nature)}
     <div class="moves4">${set.moves.map(m => `<span class="t-${dex.moves.get(m).type.toLowerCase()}">${moveName(m)}</span>`).join('')}</div>`;
   return s;
@@ -429,6 +450,17 @@ function rematchCard() {
   </div>`;
 }
 
+// Los dos modos del reto, como las llaves de Modo Fácil y Modo Desafío de Negro 2 y Blanco 2: los mismos 6 Pokémon y
+// el mismo rival, entrenados o sin EVs. Cada uno con sus intentos y su marca de hoy. En un duelo no se cambia: es el
+// combate que jugó tu amigo.
+function drawRetoModes() {
+  const box = $('#reto-modes');
+  box.hidden = !IS_RETO || !!REPLAY || !!DUEL;
+  if (box.hidden) return;
+  box.innerHTML = [NORMAL.id, RETO.id].map(m => `<a class="rm ${m}${m === MODE ? ' on' : ''}" href="?vs=${m}${ARCHIVE ? `&archivo=${ARCHIVE}` : ''}"${m === MODE ? ' aria-current="page"' : ''}>
+    ${itemIcon(m === NORMAL.id ? 'Power Weight' : 'Gold Bottle Cap')}<span><b>${T.retoMode[m]}</b><small>${T.retoModeSub[m]}</small></span>${ARCHIVE ? '' : `<i>${markOf(m)}</i>`}</a>`).join('');
+}
+
 function renderDraft() {
   const r = rec();
   $('#sunday-banner').hidden = !showBanner();
@@ -436,6 +468,7 @@ function renderDraft() {
   $('#draft').hidden = false;
   $('#battle').hidden = true;
   drawLineup();
+  drawRetoModes();
   const archLine = ARCHIVE ? `<span class="arch-line">${DUEL ? T.duelLead(duelText(DUEL.won, DUEL.turns, DUEL.kos)) : T.archiveLead(dayNumber(ARCHIVE), fmtDay(ARCHIVE))}</span>` : '';
   $('.intro-text').innerHTML = archLine + (LIGA ? T.leagueLead(round() + 1, B.name) : IS_RETO ? (PICKING ? T.retoLead8(B.name, SHE.has(OPP)) : T.retoLead(B.name, SHE.has(OPP))) : PICKING ? T.lead8 : T.lead);
   $('.party.mine h3').innerHTML = PICKING ? `${T.yourTeam} <small class="pick-count${r.picks.length === PICK.pick ? ' full' : ''}">${r.picks.length}/${PICK.pick}</small>` : T.yourTeam;
@@ -470,13 +503,14 @@ function renderDraft() {
     return s;
   }));
   $('#red-team').replaceChildren(...B.team.map(set => slot(set, 'div')));
-  $('#stage-rules').innerHTML = [ruleHtml(RULE), T.stageRules, turnLuck(DATE) && T.turnLuckRule].filter(Boolean).join('<br>');
+  const rematch = !B.duo && rematchOn(OPP, PRACTICE ? DATE : RULE_DATE) && BOSSES[OPP].rematch;
+  $('#stage-rules').innerHTML = [rematch && T.rematchRule(B.name, T.gameName[rematch.game]), ruleHtml(RULE), T.stageRules, turnLuck(DATE) && T.turnLuckRule].filter(Boolean).join('<br>');
   $('#rules').hidden = !$('#stage-rules').innerHTML;
   // Aviso de entrenamiento: tu equipo al azar (Brazal Recio) frente al rival entrenado al máximo (Brazal Firme). En la Liga,
   // desde el 6-11, tú también llegas entrenado al máximo.
   const trained = POOL.every(s => Object.values(s.evs).reduce((a, b) => a + b, 0) >= 508);
-  const none = POOL_DATE >= '2026-10-30' && POOL.every(s => !Object.values(s.evs).some(Boolean));
-  $('#train-you').innerHTML = `${itemIcon('Power Bracer')}<span><b>${trained ? T.trainBoss : none ? T.trainYouNone : T.trainYou}</b><small>${trained ? T.trainYouTipMax : none ? T.trainYouTipNone : POOL_DATE >= '2026-10-30' ? T.trainYouTipHalf : POOL_DATE >= '2026-10-24' ? T.trainYouTipFull : POOL_DATE >= '2026-10-18' ? T.trainYouTipIV : T.trainYouTip}</small></span>`;
+  const none = POOL_DATE >= '2026-10-30' && POOL.every(s => !Object.values(s.evs).some(Boolean)), comp = MODE === NORMAL.id;
+  $('#train-you').innerHTML = `${itemIcon('Power Bracer')}<span><b>${comp ? T.trainYouComp : trained ? T.trainBoss : none ? T.trainYouNone : T.trainYou}</b><small>${comp ? T.trainYouTipComp : trained ? T.trainYouTipMax :none ? T.trainYouTipNone : POOL_DATE >= '2026-10-30' ? T.trainYouTipHalf : POOL_DATE >= '2026-10-24' ? T.trainYouTipFull : POOL_DATE >= '2026-10-18' ? T.trainYouTipIV : T.trainYouTip}</small></span>`;
   $('#train-boss').innerHTML = `${itemIcon('Macho Brace')}<span><b>${T.trainBoss}</b><small>${T.trainBossTip}</small></span>`;
   drawSpeeds(r);
   drawIllusion(r);
@@ -533,12 +567,12 @@ function duelText(won, turns, kos) { return won ? T.duelWon(turns) : T.duelLost(
 
 // ---------- combate ----------
 let battle, logIdx = 0, busy = false;
-const fresh = () => ({name: '', species: '', gender: '', level: 100, hp: 0, maxhp: 1, status: '', boosts: {}, dmax: false, gmax: false, types: null, sub: false});
+const fresh = () => ({name: '', species: '', gender: '', level: 100, hp: 0, maxhp: 1, status: '', boosts: {}, dmax: false, gmax: false, types: null, sub: false, vol: {}});
 // Posiciones en el campo: en individuales, una por lado (p1, p2); en dobles, dos (p1a, p1b, p2a, p2b).
 // `off` recoge lo que le pasa a un Pokémon que no está en el campo (en dobles el log no le da hueco).
 const POS = DOUBLE ? ['p1a', 'p1b', 'p2a', 'p2b'] : ['p1', 'p2'];
 const posOf = id => !DOUBLE ? id.slice(0, 2) : id[2] === ':' ? 'off' : id.slice(0, 3);
-const freshView = () => ({...Object.fromEntries(POS.map(p => [p, fresh()])), off: fresh(), fainted: {p1: [], p2: []}, seen: {}, eff: null, weather: '', field: [], side: {p1: {}, p2: {}}, tera: {p1: {}, p2: {}}});
+const freshView = () => ({...Object.fromEntries(POS.map(p => [p, fresh()])), off: fresh(), fainted: {p1: [], p2: []}, seen: {}, eff: null, weather: '', field: [], side: {p1: {}, p2: {}}, tera: {p1: {}, p2: {}}, left: {}, turn: 0});
 const view = freshView();
 const team = () => rec().picks.map(i => POOL[i]);
 const slotSel = pos => `.${pos[1] === '1' ? 'me' : 'foe'}${pos[2] === 'b' ? '.b' : ':not(.b)'}`;
@@ -547,6 +581,36 @@ const opposite = pos => POS.find(p => p[1] !== pos[1] && view[p].hp > 0) || POS.
 const wait = ms => sleep(ms / speed);
 // Lo visto de cada Pokémon rival, por su nombre en el combate (no por especie: Lance lleva tres Dragonite).
 const seenOf = name => (view.seen[name] ||= {moves: new Set()});
+
+// Efectos que se quedan en un Pokémon mientras sigue en el campo (confusión, Drenadoras, Mofa, Canto Mortal…): una
+// etiqueta en su marcador hasta que se acaban o se retira. 1 = le viene bien (Arraigo, Acua Aro…), 0 = le perjudica.
+const VOLATILE = {confusion: 0, leechseed: 0, taunt: 0, encore: 0, yawn: 0, disable: 0, healblock: 0, attract: 0, saltcure: 0, curse: 0,
+  torment: 0, nightmare: 0, embargo: 0, throatchop: 0, partiallytrapped: 0, perish: 0, ingrain: 1, aquaring: 1, focusenergy: 1, magnetrise: 1, charge: 1, stockpile: 1};
+const BATON_VOL = new Set(['confusion', 'leechseed', 'focusenergy', 'aquaring', 'ingrain', 'perish', 'curse', 'magnetrise', 'healblock', 'embargo']); // los que pasa Relevo
+function trackVol(pos, effect, on) {
+  const v = view[pos];
+  if (!v?.species) return;
+  const name = effect.replace(/^(move|ability|item): /, ''), [, base, n] = toID(name).match(/^(perish|stockpile)(\d)$/) || [, toID(name)];
+  if (!(base in VOLATILE)) return;
+  if (on && n !== '0') v.vol[base] = (T.volTag[base] || moveName(base === 'perish' ? 'Perish Song' : base === 'stockpile' ? 'Stockpile' : name)) + (n ? ' ' + n : '');
+  else delete v.vol[base];
+  drawHud(pos);
+}
+// Turnos que duran las barreras, Viento Afín, Espacio Raro, los campos y el clima que pone un ataque o una habilidad
+// (con su objeto, como Refleluz o Roca Lluvia, 8). Lo que pone el escenario o la regla del día no se acaba: sin cuenta.
+const LASTS = {reflect: [5, 'Light Clay'], lightscreen: [5, 'Light Clay'], auroraveil: [5, 'Light Clay'], tailwind: [4], safeguard: [5], mist: [5], luckychant: [5],
+  trickroom: [5], gravity: [5], magicroom: [5], wonderroom: [5], electricterrain: [5, 'Terrain Extender'], grassyterrain: [5, 'Terrain Extender'],
+  mistyterrain: [5, 'Terrain Extender'], psychicterrain: [5, 'Terrain Extender'], raindance: [5, 'Damp Rock'], sunnyday: [5, 'Heat Rock'],
+  sandstorm: [5, 'Smooth Rock'], snowscape: [5, 'Icy Rock'], hail: [5, 'Icy Rock']};
+const heldBy = pos => { const v = view[pos]; return v?.name ? (pos[1] === '1' ? team() : B.team).find(s => (s.name || s.species) === v.name)?.item || '' : ''; };
+// Empieza la cuenta (o no, si es para todo el combate). setter: quién lo ha puesto, por su objeto.
+function startCount(key, id, setter, tags) {
+  const [n, ext] = LASTS[toID(id)] || [];
+  delete view.left[key];
+  if (!n || (!view.turn && !tags.includes('[from] ability'))) return;
+  view.left[key] = ext && setter && toID(heldBy(setter)) === toID(ext) ? 8 : n;
+}
+const setterOf = (tags, side) => { const of = tags.match(/\[of\] (p[12][ab]?): /)?.[1]; return of ? posOf(of + ':') : view.lastMove?.side === side ? view.lastMove.pos : null; };
 // Lista de pistas del rival: empieza por una distinta cada día (y en cada ronda de la Liga) y al acabar una suena la siguiente.
 const playBattleMusic = () => playMusic(STAGE.music, DAY + round());
 
@@ -601,7 +665,7 @@ async function startBattle(isNew) {
 async function choose(choice) {
   if (busy || REPLAY) return;
   sfx('click');
-  if (!play(battle, choice)) return drawControls();
+  if (!play(battle, choice)) { if (choice.startsWith('switch')) toast(T.cantEscape); return drawControls(); }
   gimmickOn = '';
   $('.forfeit-btn')?.remove();
   rec().choices.push(choice); // se guarda antes de animar: recargar no da otro intento
@@ -748,7 +812,8 @@ async function step([cmd, a = '', b = '', c = '', ...rest], animate) {
       // El que entra empieza de cero (tipos de Líbero o Mutatipo, Sustituto…), salvo el Sustituto que le pasan con
       // Relevo o Shed Tail (el log no lo vuelve a anunciar).
       const passed = ['Baton Pass', 'Shed Tail'].includes(view.lastMove?.move) && view.lastMove.pos === pos && view[pos].sub;
-      Object.assign(view[pos], fresh(), {name, species, sub: passed, gender: details.find(d => d === 'M' || d === 'F') || '', level: +(details.find(d => /^L\d+$/.test(d)) || 'L100').slice(1)});
+      const baton = view.lastMove?.move === 'Baton Pass' && view.lastMove.pos === pos;
+      Object.assign(view[pos], fresh(), {name, species, sub: passed, vol: baton ? Object.fromEntries(Object.entries(view[pos].vol).filter(([k]) => BATON_VOL.has(k))) : {}, gender: details.find(d => d === 'M' || d === 'F') || '', level: +(details.find(d => /^L\d+$/.test(d)) || 'L100').slice(1)});
       if (side === 'p2') seenOf(name);
       const im = img(pos);
       im.classList.remove('faint', 'enter', 'under');
@@ -905,6 +970,7 @@ async function step([cmd, a = '', b = '', c = '', ...rest], animate) {
       if (['Mold Breaker', 'Teravolt', 'Turboblaze'].includes(b)) return say(T.moldBreaker(who(a), abilityName(b)), animate, cls);
       return;
     case '-weather': // |-weather|TIPO|[upkeep]: el tipo va en el primer campo
+      if (![b, c].includes('[upkeep]')) { for (const k of Object.keys(view.left)) if (k.startsWith('w:')) delete view.left[k]; if (a !== 'none') startCount(`w:${toID(a)}`, a, setterOf(tags, ''), b + '|' + tags); }
       view.weather = a === 'none' ? '' : a;
       drawWeather();
       if ([b, c].includes('[upkeep]')) return a === 'Hail' ? say(T.hailUpkeep, animate) : null;
@@ -913,7 +979,9 @@ async function step([cmd, a = '', b = '', c = '', ...rest], animate) {
       const id = a.replace('move: ', '');
       // Un campo nuevo sustituye al anterior (Showdown no avisa del final del viejo).
       const rest = view.field.filter(f => f !== id && !(cmd === '-fieldstart' && id.endsWith('Terrain') && f.endsWith('Terrain')));
+      for (const f of view.field) if (!rest.includes(f)) delete view.left[`f:${toID(f)}`];
       view.field = cmd === '-fieldstart' ? [...rest, id] : rest;
+      if (cmd === '-fieldstart') startCount(`f:${toID(id)}`, id, setterOf(tags, ''), b + '|' + tags);
       drawWeather();
       // Al llegar Espacio Raro o Gravedad, su animación de entrada (un destello o un golpe hacia abajo), una vez.
       const pop = cmd === '-fieldstart' && animate && {'Trick Room': 'tr-in', Gravity: 'grav-in'}[id];
@@ -942,6 +1010,7 @@ async function step([cmd, a = '', b = '', c = '', ...rest], animate) {
     case '-sidestart': case '-sideend': { // Trampa Rocas, Púas, Reflejo… (Púas y Púas Tóxicas se acumulan)
       const id = b.replace('move: ', ''), conds = view.side[side];
       if (cmd === '-sidestart') conds[id] = (conds[id] || 0) + 1; else delete conds[id];
+      if (cmd === '-sidestart') startCount(`${side}:${toID(id)}`, id, setterOf(tags, side), tags); else delete view.left[`${side}:${toID(id)}`];
       drawSide(side);
       const ally = side === 'p1';
       if (cmd === '-sideend') return say(T.sideEnd(moveName(id)), animate);
@@ -967,6 +1036,10 @@ async function step([cmd, a = '', b = '', c = '', ...rest], animate) {
       drawHud(pos);
       return;
     }
+    case '-zpower':
+      if (animate) { sfx('boost'); flash('#ffd23f', 500); img(pos).animate([{filter: 'none'}, {filter: 'brightness(2.4) drop-shadow(0 0 18px #ffd23f)', offset: 0.4}, {filter: 'none'}], {duration: 1200 / speed}); }
+      return say(T.zPower(who(a)), animate, cls);
+    case '-zbroken': return say(T.zBroken(who(a)), animate, cls);
     case '-mega':
       if (animate) {
         sfx('boost'); flash('#ffffff', 450);
@@ -984,6 +1057,7 @@ async function step([cmd, a = '', b = '', c = '', ...rest], animate) {
       return say(T.terastallized(who(a), typeName(b)), animate, cls);
     }
     case '-start':
+      trackVol(pos, b, true);
       if (b === 'Dynamax') {
         Object.assign(view[pos], {dmax: true, gmax: c === 'Gmax'});
         drawHud(pos);
@@ -1019,6 +1093,7 @@ async function step([cmd, a = '', b = '', c = '', ...rest], animate) {
       if (b === 'ability: Flash Fire') { if (animate) sfx('boost'); return say(T.flashFire(who(a)), animate, cls); }
       return;
     case '-end':
+      trackVol(pos, tags.includes('[partiallytrapped]') ? 'partiallytrapped' : b, false);
       if (b === 'Dynamax') {
         Object.assign(view[pos], {dmax: false, gmax: false});
         drawHud(pos);
@@ -1041,6 +1116,7 @@ async function step([cmd, a = '', b = '', c = '', ...rest], animate) {
       }
       return null;
     case '-activate':
+      if (/Bind|Wrap|Fire Spin|Whirlpool|Sand Tomb|Clamp|Magma Storm|Infestation|Snap Trap|Thunder Cage/.test(b) && !tags.includes('[partiallytrapped]')) trackVol(pos, 'partiallytrapped', true);
       if (b.includes('confusion')) return say(T.confusedAct(who(a)), animate, cls);
       if (b.includes('Substitute')) { // el golpe se lo lleva el muñeco
         if (animate) { const im = img(pos); im.classList.remove('hit'); void im.offsetWidth; im.classList.add('hit'); sfx('hit'); }
@@ -1055,7 +1131,12 @@ async function step([cmd, a = '', b = '', c = '', ...rest], animate) {
         return b.includes('Disguise') ? say(T.disguise(who(a)), animate, cls) : b.includes('Ice Face') ? say(T.iceFace(who(a)), animate, cls) : null;
       }
       return;
+    case 'upkeep':
+      for (const k of Object.keys(view.left)) view.left[k] = Math.max(1, view.left[k] - 1);
+      drawSide('p1'); drawSide('p2'); drawWeather();
+      return;
     case 'turn':
+      view.turn = +a;
       $('.turn').textContent = T.turn(a);
       $('#log').append(el('p', 'turnmark', T.turn(a)));
       return;
@@ -1101,8 +1182,9 @@ function drawWeather() {
   $('.fx-terrain').dataset.fx = TERRAIN_FX[view.field.filter(f => TERRAIN_FX[f]).pop()] || '';
   // Espacio Raro y Gravedad: la caja de Showdown (si están los dos, Espacio Raro, como en Showdown).
   $('.fx-room').dataset.fx = view.field.includes('Trick Room') ? 'trickroom' : view.field.includes('Gravity') ? 'gravity' : '';
+  const left = id => view.left[`w:${toID(id)}`] || view.left[`f:${toID(id)}`];
   const badges = [[view.weather, T.weatherBadge[view.weather]], ...view.field.map(f => [f, T.fieldBadge[f]])]
-    .filter(([, txt]) => txt).map(([id, txt]) => `${itemIcon(FIELD_ICON[id])}${txt}`);
+    .filter(([, txt]) => txt).map(([id, txt]) => `${itemIcon(FIELD_ICON[id])}${txt}${left(id) ? ` <b>${left(id)}</b>` : ''}`);
   $('.weather-badge').hidden = !badges.length;
   $('.weather-badge').innerHTML = badges.join(' · ');
   $('.weather-badge').title = T.fieldHint;
@@ -1134,7 +1216,8 @@ function drawSide(side) {
     return Array.from({length: count}, (_, i) => `<img class="hz ${toID(id)}" src="${SD}fx/${files[i % files.length]}" alt="">`);
   });
   const screens = conds.filter(([id]) => SCREENS[toID(id)]).map(([id]) => `<i class="screen ${SCREENS[toID(id)]}"></i>`);
-  const tags = conds.filter(([id]) => !HAZARD_IMG[toID(id)] && !SCREENS[toID(id)]).map(([id]) => `<span>${moveName(id)}</span>`);
+  // Todo lo que no es una trampa, con los turnos que le quedan (las barreras, además, con su panel de color).
+  const tags = conds.filter(([id]) => !HAZARD_IMG[toID(id)]).map(([id]) => { const n = view.left[`${side}:${toID(id)}`]; return `<span class="${SCREENS[toID(id)] || ''}">${moveName(id)}${n ? ` <b>${n}</b>` : ''}</span>`; });
   box.innerHTML = `${screens.join('')}<div class="hz-row">${imgs.join('')}</div>${tags.length ? `<div class="sc-tags">${tags.join('')}</div>` : ''}`;
 }
 
@@ -1171,7 +1254,8 @@ function drawHud(pos, dur = 0, fromHp) {
     .map(([s, n]) => `<span class="boost ${n > 0 ? 'up' : 'down'}">${T.statShort[s]} ${n > 0 ? '+' : ''}${n}</span>`).join('');
   // El candado sale en el tuyo siempre y en el del rival solo si ya se ha visto su objeto.
   const bp = battle?.[side]?.active[pos[2] === 'b' ? 1 : 0], lock = bp?.name === v.name && (mine || dex.items.get(view.seen[v.name]?.item || '').isChoice) ? lockOf(bp) : null;
-  hud.querySelector('.status').innerHTML = (v.status ? `<span class="st st-${v.status}">${T.statusTag[v.status]}</span>` : '') + boosts
+  const vols = Object.entries(v.vol || {}).map(([k, label]) => `<span class="st vol${VOLATILE[k] ? ' good' : ''}">${label}</span>`).join('');
+  hud.querySelector('.status').innerHTML = (v.status ? `<span class="st st-${v.status}">${T.statusTag[v.status]}</span>` : '') + boosts + vols
     + (lock ? `<span class="st lock" title="${T.choiceLocked(itemName(bp.item), moveName(lock))}">🔒 ${moveName(lock)}</span>` : '');
   if (mine) lowHpAlarm(POS.some(p => p[1] === '1' && view[p].hp > 0 && view[p].hp / view[p].maxhp <= 0.2) && !battle?.ended);
   const out = faintedMarks(side, mine ? team() : B.team);
@@ -1237,7 +1321,7 @@ function drawFoePanel() {
 
 // Mecanismo elegido para el próximo ataque: '' | 'terastallize' | 'mega' | 'dynamax'.
 let gimmickOn = '';
-const GIMMICK_BTN = [['canTerastallize', 'terastallize', 'tera'], ['canMegaEvo', 'mega', 'mega'], ['canDynamax', 'dynamax', 'dmax']];
+const GIMMICK_BTN = [['canTerastallize', 'terastallize', 'tera'], ['canMegaEvo', 'mega', 'mega'], ['canDynamax', 'dynamax', 'dmax'], ['canZMove', 'zmove', 'zmove']];
 // Detalles de los ataques (descripción entera, potencia, precisión, prioridad, contacto): sobre todo para el móvil,
 // donde por defecto la descripción va recortada. Se recuerda la elección.
 const movesFull = () => ls.get('redle:moveinfo') === '1';
@@ -1265,15 +1349,16 @@ function moveButton(m, hintHtml, maxMove, realType) {
   const base = dex.moves.get(maxMove || m.id);
   // Con Galvanizado y compañía el ataque sale de otro tipo: el botón enseña el de verdad.
   const move = !maxMove && realType && realType !== base.type ? {...base, type: realType} : base;
-  const cat = move.category === 'Status' ? T.status : move.category === 'Physical' ? T.physical : T.special;
-  const power = move.isMax ? dex.moves.get(m.id).maxMove?.basePower : move.basePower; // potencia real del Maxiataque
+  const cat0 = (move.isZ ? dex.moves.get(m.id) : move).category; // el movimiento Z es físico o especial según el ataque del que sale
+  const cat = cat0 === 'Status' ? T.status : cat0 === 'Physical' ? T.physical : T.special;
+  const power = move.isMax ? dex.moves.get(m.id).maxMove?.basePower : move.isZ ? dex.moves.get(m.id).zMove?.basePower : move.basePower; // potencia real del Maxiataque o del movimiento Z
   const real = realAcc(move);
   const accTxt = move.accuracy === true ? '' : real ? `${T.acc} <s>${move.accuracy}</s> <span class="acc-real">${real.acc}</span>` : `${T.acc} ${move.accuracy}`;
   const info = [cat, power && move.category !== 'Status' ? `${T.power} ${power}` : '', accTxt,
     move.priority ? `${T.priority} ${move.priority > 0 ? '+' : ''}${move.priority}` : '', move.flags?.contact ? T.contact : ''].filter(Boolean).join(' · ');
   const accTag = real ? `<span class="acc-tag" title="${T.accNote}">${itemIcon(FIELD_ICON[real.why])}${real.acc}%</span>` : '';
   // Descripción como en los juegos al elegir un ataque (los Maxiataques no tienen texto oficial).
-  const desc = move.isMax ? (move.id === 'maxguard' ? T.maxGuardDesc : T.maxDesc(typeName(move.type))) : moveDesc(move.id);
+  const desc = move.isMax ? (move.id === 'maxguard' ? T.maxGuardDesc : T.maxDesc(typeName(move.type))) : move.isZ ? T.zDesc(moveName(m.id)) : moveDesc(move.id);
   const b = el('button', `move t-${move.type.toLowerCase()}`,
     `<b>${m.id === 'recharge' ? T.recharge : moveName(move.id)}</b><span class="line">${typeBadge(move.type)}${accTag}<span>PP ${m.pp ?? '-'}/${m.maxpp ?? '-'}</span></span><span class="info">${info}</span>${desc ? `<span class="desc">${desc}</span>` : ''}${hintHtml}`);
   b.disabled = !!m.disabled || m.pp === 0;
@@ -1400,7 +1485,7 @@ function drawControls() {
       const row = el('div', 'gimmicks');
       for (const [, g, cls] of avail) {
         const label = g === 'terastallize' ? `${T.teraBtn} <span class="type t-${me.teraType.toLowerCase()}">${typeName(me.teraType)}</span>`
-          : g === 'mega' ? T.megaBtn : r.maxMoves?.gigantamax ? T.gmaxBtn : T.dmaxBtn;
+          : g === 'mega' ? T.megaBtn : g === 'zmove' ? T.zBtn : r.maxMoves?.gigantamax ? T.gmaxBtn : T.dmaxBtn;
         const gb = el('button', `gimmick ${cls}${gimmickOn === g ? ' on' : ''}`, label);
         gb.onclick = () => { gimmickOn = gimmickOn === g ? '' : g; sfx('click'); drawControls(); };
         row.append(gb);
@@ -1415,8 +1500,10 @@ function drawControls() {
       const mult = typeMultiplier(me, foe, m.id);
       const hint = mult === null ? '' : mult === 0 ? T.noEffect : mult > 1 ? T.superEff : mult < 1 ? T.notVery : '';
       const type = moveType(me, m.id), retyped = type !== dex.moves.get(m.id).type && dex.moves.get(m.id).category !== 'Status';
-      const max = maxMode && r.maxMoves?.maxMoves?.[i] ? (retyped ? battle.actions.MAX_MOVES[type] : r.maxMoves.maxMoves[i].move) : '';
+      const zMode = gimmickOn === 'zmove', z = zMode ? r.canZMove?.[i]?.move : '';
+      const max = maxMode && r.maxMoves?.maxMoves?.[i] ? (retyped ? battle.actions.MAX_MOVES[type] : r.maxMoves.maxMoves[i].move) : z || '';
       const b = moveButton(m, hint ? `<em class="${mult > 1 ? 'good' : 'bad'}">${hint}</em>` : '', max, type);
+      if (zMode && !z) b.disabled = true;
       b.onclick = () => choose(`move ${i + 1}${gimmickOn ? ' ' + gimmickOn : ''}`);
       moves.append(b);
     });
@@ -1499,7 +1586,8 @@ function closeDay(won, reached) {
   d.dexNew = dexNewToday(won);
   save();
   // Ganar el reto del día cuenta también como victoria contra ese campeón (su medalla en la tarjeta de entrenador).
-  if (won) { award(MODE); if (IS_RETO) award(RETO_BOSS); if (!LIGA) awardFeats(d, attempt()); if (SEASON) award(`season:${SEASON.id}:${TODAY.slice(0, 4)}`); }
+  // El modo Normal no tiene medalla propia (la del reto, la Chapa Dorada, es de Difícil): sí la del campeón.
+  if (won) { if (MODE !== NORMAL.id) award(MODE); if (IS_RETO) award(RETO_BOSS); if (!LIGA) awardFeats(d, attempt()); if (SEASON) award(`season:${SEASON.id}:${TODAY.slice(0, 4)}`); }
   bumpStreak();
   sendResult(myResult());
   backup();
@@ -1514,7 +1602,7 @@ function unlockTabs() {
   $('#sunday-banner').classList.remove('locked');
 }
 // El siguiente rival que te queda hoy (en el orden de las pestañas), para seguir jugando al acabar.
-const nextExtra = () => tabs.find(t => t.id !== MODE && t.id !== RETO.id && (t.id !== DOUBLES.id || SUNDAY) && !readJSON(keyOf(t.id)).days?.[TODAY]?.closed);
+const nextExtra = () => tabs.find(t => t.id !== MODE && !isReto(t.id) &&(t.id !== DOUBLES.id || SUNDAY) && !readJSON(keyOf(t.id)).days?.[TODAY]?.closed);
 function moreBtn() {
   const t = nextExtra();
   if (!t || PRACTICE || REPLAY) return null;
@@ -1599,9 +1687,9 @@ function playedDays() {
   }
   return out.sort((a, b) => a.date.localeCompare(b.date));
 }
-const fameRival = ({id, date}) => (id === 'liga' ? T.league : id === RETO.id ? `${T.retoTab} · ${BOSSES[retoBoss(date)].name}` : BOSSES[id]?.name || duoOf(date).name);
+const fameRival = ({id, date}) => (id === 'liga' ? T.league : isReto(id) ? `${T.retoTab} (${T.retoMode[id]}) · ${BOSSES[retoBoss(date)].name}` : BOSSES[id]?.name || duoOf(date).name);
 const fameFaces = ({id, date}) => (id === 'liga' ? `<span class="liga-icon">${itemIcon('Master Ball')}</span>`
-  : (BOSSES[id] ? [id] : id === RETO.id ? [retoBoss(date)] : duoOf(date).trainers).map(t => `<img src="${trainerImg(t)}" alt="" width="40" height="40">`).join(''));
+  : (BOSSES[id] ? [id] : isReto(id) ? [retoBoss(date)] : duoOf(date).trainers).map(t => `<img src="${trainerImg(t)}" alt="" width="40" height="40">`).join(''));
 const fameLink = ({id, date, d}) => {
   const liga = id === 'liga', r = liga ? d.rounds?.[LEAGUE.rounds - 1] : d;
   if (!r?.choices?.length) return '';
@@ -1802,7 +1890,7 @@ function shareText() {
   const red = d.red.map(a => (a ? '🔴' : '⚫')).join('');
   const left = d.red.filter(Boolean).length;
   const head = d.result === 'win' ? T.shareWin(d.turns) : `${T.shareLoss(d.turns)} · ${T.shareLeft(left)}${d.bestTry ? ` (${T.bestTry(d.bestTry)})` : ''}`;
-  return `Redle #${DAY}${IS_RETO ? ` ⭐ ${T.retoTab}` : ''} ${STAGE.emoji} vs ${B.name}${triesTag()}\n${head}\n${T.you}: ${mine}\n${T.red}: ${red}\n${d.mvp && !IS_RETO ? `${T.mvp}: ${d.mvp}\n` : ''}${d.bestTry ? '' : luckLine()}${globalLine()}${streakLine()}${url}\n${DISCORD_LINE}`;
+  return `Redle #${DAY}${IS_RETO ? ` ⭐ ${T.retoTab} (${T.retoMode[MODE]})` : ''} ${STAGE.emoji} vs ${B.name}${triesTag()}\n${head}\n${T.you}: ${mine}\n${T.red}: ${red}\n${d.mvp && !IS_RETO ? `${T.mvp}: ${d.mvp}\n` : ''}${d.bestTry ? '' : luckLine()}${globalLine()}${streakLine()}${url}\n${DISCORD_LINE}`;
 }
 // La suerte del combate en una línea (solo con el combate cargado en esta visita, que es de donde sale).
 const luckLine = () => (battle?.ended ? T.luckShare[luckReport().verdict] + '\n' : '');
@@ -1962,7 +2050,7 @@ function showResult() {
     // Reta a un amigo: el mismo combate (equipo y dados) para ver quién lo hace mejor.
     if (IS_RETO && battle?.ended && rec().luck && (DUEL || !PRACTICE)) {
       const won = battle.winner === 'Tú', kos = battle.p2.pokemon.filter(p => p.fainted).length;
-      const link = `${location.origin}${location.pathname}?vs=${RETO.id}&archivo=${ARCHIVE || TODAY}&duelo=${rec().luck}-${DUEL ? DUEL.attempt : attempt()}-${won ? 1 : 0}-${battle.turn}-${kos}`;
+      const link = `${location.origin}${location.pathname}?vs=${MODE}&archivo=${ARCHIVE || TODAY}&duelo=${rec().luck}-${DUEL ? DUEL.attempt : attempt()}-${won ? 1 : 0}-${battle.turn}-${kos}`;
       const b = add(`⚔️ ${T.duelBtn}`, async () => {
         const text = `${T.duelShare(B.name, duelText(won, battle.turn, kos))}\n${link}`;
         try {
@@ -2033,7 +2121,7 @@ async function drawWins(box, today) {
 
 // ---------- medallas, tarjeta de entrenador, apodo, código de entrenador y sugerencias ----------
 const esc = t => String(t).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
-const MODES = [...Object.keys(BOSSES), 'liga', DOUBLES.id, RETO.id];
+const MODES = [...Object.keys(BOSSES), 'liga', DOUBLES.id, RETO.id, NORMAL.id];
 const STREAK_MEDALS = [[7, 'Poke Ball'], [30, 'Ultra Ball'], [100, 'Master Ball']]; // racha de días: Poké, Ultra y Master Ball
 const medals = () => readJSON('redle:medals');
 const newMedals = []; // las conseguidas en esta visita, para celebrarlas en el resultado
@@ -2056,8 +2144,8 @@ function awardFeats(d, attempt, quiet) {
 }
 // Medallas de lo ganado antes de que existieran (en el historial guardado de cada modo y la mejor racha).
 for (const id of MODES) for (const [date, d] of Object.entries(readJSON(keyOf(id)).days || {})) if (d.result === 'win') {
-  award(id, true);
-  if (id === RETO.id && /^d{4}-dd-dd$/.test(date)) award(retoBoss(date), true); // los retos ganados antes del 21-11
+  if (id !== NORMAL.id) award(id, true);
+  if (isReto(id) && /^\d{4}-\d\d-\d\d$/.test(date)) award(retoBoss(date), true); // también los retos ganados antes del 21-11
   if (id !== 'liga') awardFeats(d, d.attempt || 1, true);
 }
 for (const [n] of STREAK_MEDALS) if ((readJSON('redle:streak').best || 0) >= n) award('streak' + n, true);
@@ -2117,14 +2205,47 @@ $('#btn-archive').onclick = () => openArchive();
 // Retos anteriores: todos los retos del día que ya pasaron, con lo que hiciste en cada uno. Se juegan como práctica.
 function openArchive() {
   sfx('click');
-  const days = readJSON(keyOf(RETO.id)).days || {}, list = [];
+  // En el modo del reto que estés jugando (o el tuyo de siempre): cada uno guarda sus propios resultados.
+  const mode = IS_RETO ? MODE : retoPref(), days = readJSON(keyOf(mode)).days || {}, list = [];
   for (let t = Date.parse(YESTERDAY + 'T12:00:00Z'); retoOpen(new Date(t).toISOString().slice(0, 10)); t -= 864e5) list.push(new Date(t).toISOString().slice(0, 10));
   $('#archive-list').innerHTML = !retoDone() ? `<p class="arch-locked">${T.archiveLocked}</p>` : list.map(d => {
     const boss = retoBoss(d), res = days[d]?.result;
-    return `<a class="arch ${res || ''}" href="?vs=${RETO.id}&archivo=${d}"><img src="${trainerImg(boss)}" alt="" width="48" height="48"><span><b>#${dayNumber(d)} · ${BOSSES[boss].name}</b><small>${fmtDay(d)}</small></span><em>${res === 'win' ? itemIcon('Poke Ball') : res === 'loss' ? '✗' : T.archiveNew}</em></a>`;
+    return `<a class="arch ${res || ''}" href="?vs=${mode}&archivo=${d}"><img src="${trainerImg(boss)}" alt="" width="48" height="48"><span><b>#${dayNumber(d)} · ${BOSSES[boss].name}</b><small>${fmtDay(d)}</small></span><em>${res === 'win' ? itemIcon('Poke Ball') : res === 'loss' ? '✗' : T.archiveNew}</em></a>`;
   }).join('');
   $('#dlg-archive').showModal();
 }
+
+// Campeones (rotación de campeones): todos, con los que están en activo, los que descansan y cuándo vuelven, los que
+// traen su equipo de revancha y los que ya has ganado. Debajo, lo que cambia en la próxima temporada.
+function nextSeason() {
+  for (let i = 1; i <= 60; i++) { const d = shiftDay(TODAY, i), s = rotationAt(d); if (s?.from === d) return s; }
+  return null;
+}
+function openChamps() {
+  sfx('click');
+  const season = rotationAt(TODAY), next = nextSeason(), m = medals(), name = id => BOSSES[id].name;
+  const now = Object.keys(BOSSES).filter(id => bossActive(id, TODAY));
+  // "7–20 de diciembre": el intervalo como lo escribe cada idioma.
+  const range = (a, b) => new Intl.DateTimeFormat(LANG, {day: 'numeric', month: 'long'}).formatRange(new Date(a + 'T12:00:00'), new Date(b + 'T12:00:00'));
+  $('#champs-lead').innerHTML = season ? T.champsLead(range(season.from, season.to), now.length) : next ? T.champsBefore(fmtDay(next.from)) : '';
+  $('#champs-list').innerHTML = Object.keys(BOSSES).filter(id => bossOpen(id, TODAY) || BOSSES[id].from <= shiftDay(TODAY, 30)).map(id => {
+    // Los que aún no han jugado nunca (aunque ya estén en la lista) 'llegan'; los demás que no están, 'descansan'.
+    const state = id === RETO_BOSS ? 'reto' : bossActive(id, TODAY) ? 'on' : debutOn(id, TODAY) ? 'soon' : 'rest';
+    const back = (state === 'rest' || state === 'soon') && nextActive(id, TODAY), when = back ? (state === 'rest' ? T.champsBack : T.champsArrives)(fmtDay(back)) : '';
+    const inner = `<img src="${trainerImg(id)}" alt="" width="72" height="72"><span class="ch-txt"><b>${name(id)}</b><small>${bossWhere(id)}</small>
+      <span class="ch-tags"><em class="chip ${state}">${T.champsState[state]}</em>${rematchOn(id, TODAY) ? `<em class="chip rematch">${T.champsRematch}</em>` : ''}</span>${when ? `<small class="ch-when">${when}</small>` : ''}</span>
+      ${m[id] ? `<span class="ch-medal" title="${T.champsBeaten}" aria-label="${T.champsBeaten}">${itemIcon('Poke Ball')}</span>` : ''}`;
+    // En activo: se puede ir directamente (con el candado del reto, igual que en las pestañas).
+    return state === 'on' || state === 'reto' ? `<a class="champ ${state}${lockedTab(id) && state === 'on' ? ' locked' : ''}" href="?vs=${state === 'reto' ? (IS_RETO ? MODE : retoPref()) : id}">${inner}</a>` : `<div class="champ ${state}">${inner}</div>`;
+  }).join('');
+  const box = $('#champs-next'), had = new Set(season ? season.order : now);
+  box.hidden = !next;
+  const fresh = next ? next.order.filter(id => !had.has(id)) : [], isNew = id => debutOn(id, next.from);
+  if (next) box.innerHTML = T.champsNext(fmtDay(next.from), fresh.filter(isNew).map(name), fresh.filter(id => !isNew(id)).map(name), [...had].filter(id => !next.order.includes(id)).map(name), next.rematch.map(name));
+  $('#dlg-champs').showModal();
+}
+$('#btn-champs').onclick = openChamps;
+$('#btn-champs-tab').onclick = openChamps;
 $('#btn-fame').onclick = () => { sfx('click'); drawFame(); $('#dlg-fame').showModal(); };
 $('#btn-dex').onclick = () => { sfx('click'); drawDex(); $('#dlg-dex').showModal(); };
 $('#btn-share-card').onclick = async () => {
@@ -2261,10 +2382,12 @@ async function loadPoll() {
 function shiftDay(d, n) { return new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10); }
 async function drawWeekly() {
   const box = $('#weekly'), monday = shiftDay(TODAY, -((new Date(TODAY + 'T12:00:00Z').getUTCDay() + 6) % 7));
-  const [now, last] = await Promise.all([weeklyReto(monday, TODAY), weeklyReto(shiftDay(monday, -7), shiftDay(monday, -1))]);
+  // Cada modo del reto tiene su ranking; desde otro rival, el del modo que sueles jugar.
+  const mode = IS_RETO ? MODE : retoPref();
+  const [now, last] = await Promise.all([weeklyReto(monday, TODAY, mode), weeklyReto(shiftDay(monday, -7), shiftDay(monday, -1), mode)]);
   if (!now) { box.innerHTML = ''; return; }
   const nick = ls.get('redle:nick'), champs = now.champs.slice(0, 10), prev = last?.champs?.[0];
-  box.innerHTML = `<h4>🏆 ${T.weeklyTitle}</h4>${champs.length ? `<ol class="top">${champs.map(c => `<li class="${c.nickname === nick ? 'me' : ''}"><span>${esc(c.nickname)}</span><em>${T.weeklyWins(c.wins)}</em></li>`).join('')}</ol>` : `<p class="small">${T.weeklyEmpty}</p>`}
+  box.innerHTML = `<h4>🏆 ${T.weeklyTitle} · ${T.retoMode[mode]}</h4>${champs.length ? `<ol class="top">${champs.map(c => `<li class="${c.nickname === nick ? 'me' : ''}"><span>${esc(c.nickname)}</span><em>${T.weeklyWins(c.wins)}</em></li>`).join('')}</ol>` : `<p class="small">${T.weeklyEmpty}</p>`}
     ${prev ? `<p class="small">${T.weeklyLast(esc(prev.nickname), prev.wins)}</p>` : ''}${nick ? '' : `<p class="small">${T.weeklyNick}</p>`}`;
 }
 
@@ -2513,6 +2636,8 @@ document.querySelectorAll('img').forEach(im => { if (im.complete) im.classList.a
 loadDescs().then(() => { if (battle && !busy && !battle.ended && !REPLAY) drawControls(); }).catch(() => {});
 
 if (GATED && vs && vs !== RETO_BOSS) toast(T.retoFirst); // llegó por el enlace de otro rival: por qué está aquí
+// El enlace de un campeón que esta temporada descansa: se dice cuándo vuelve.
+if (RESTING) { history.replaceState(null, '', `${location.pathname}?vs=${MODE}`); const back = nextActive(RESTING, TODAY); toast(T.resting(BOSSES[RESTING].name, back && fmtDay(back))); }
 const midDay = !LOCKED && !!rec().started; // antes de pintar: startBattle y renderDraft no lo cambian
 if (LOCKED) renderTeaser();
 else if (REPLAY || midDay) startBattle(false);

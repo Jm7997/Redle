@@ -3,7 +3,9 @@
 // los webhooks van en los secretos DISCORD_WEBHOOK (foro) y DISCORD_NEWS_WEBHOOK (novedades, opcional).
 //   DISCORD_WEBHOOK=... node scripts/pelipper.mjs [--force] [--weekly]
 //   --force: publica aunque sea por la noche · --weekly: publica también el resumen semanal aunque no sea lunes
-import {today, dayNumber, retoOpen, retoBoss, ruleFor, BOSSES, doublesOpen, duoOf} from '../src/game.js';
+// Los textos, como los diría Pelipper: cercanos, sin relleno y sin una lluvia de emojis.
+import {today, dayNumber, retoOpen, retoBoss, ruleFor, BOSSES, doublesOpen, duoOf, rotationAt, rematchOn, activeIds, debutOn, RETO, NORMAL} from '../src/game.js';
+import {TAGLINES} from '../src/roster.js';
 import {dailyStats, dailyTop, weeklyReto, currentPoll} from '../src/stats.js';
 import {SD, FOOTER, post, madridHour} from './discord.mjs';
 
@@ -20,39 +22,54 @@ const date = today();
 if (!retoOpen(date)) { console.log(`${date}: el reto del día aún no ha empezado.`); process.exit(); }
 const shift = (d, n) => new Date(Date.parse(d + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 const pct = (w, p) => Math.round(100 * w / p);
+const fmt = (d, lang) => new Date(d + 'T12:00:00Z').toLocaleDateString(lang, {day: 'numeric', month: 'long', timeZone: 'UTC'});
+const names = ids => ids.map(id => BOSSES[id].name).join(', ');
 
 // ---------- el reto del día ----------
 const n = dayNumber(date), boss = BOSSES[retoBoss(date)], rule = ruleFor(date, boss.id), sunday = doublesOpen(date);
-const him = ['cynthia', 'iris'].includes(boss.id) ? 'ella' : 'él', them = him === 'ella' ? 'her' : 'him';
+const rematch = rematchOn(boss.id, date), tag = TAGLINES[boss.id];
 const fields = [];
-if (RULES[rule]) fields.push({name: '📜 Regla del día · Rule of the day', value: `${RULES[rule]} · ${RULES_EN[rule]}`, inline: true});
-if (sunday) fields.push({name: '🌀 ¡Es domingo! · It\'s Sunday!', value: `Combate Doble contra **${duoOf(date).name}** · Double Battle`, inline: true});
-// Cómo fue el reto de ayer: cuántos jugaron, qué % ganó y el más rápido (con su apodo, el mismo que sale en el top del
+// El día que cambia la rotación de campeones: quién vuelve, quién descansa y quién trae su equipo de revancha.
+const season = rotationAt(date);
+if (season?.from === date) {
+  const had = new Set(activeIds(shift(date, -1))), fresh = season.order.filter(id => !had.has(id));
+  const arrive = fresh.filter(id => debutOn(id, date)), back = fresh.filter(id => !arrive.includes(id)), rest = [...had].filter(id => !season.order.includes(id));
+  fields.push({name: 'Cambian los campeones · New rotation', value: [
+    arrive.length && `Llegan · New: **${names(arrive)}**`,
+    back.length && `Vuelven · Back: **${names(back)}**`,
+    rest.length && `Se toman un descanso · Resting: **${names(rest)}**`,
+    season.rematch.length && `Con su equipo de revancha · Rematch team: **${names(season.rematch)}**`,
+  ].filter(Boolean).join('\n') + `\nHasta el ${fmt(season.to, 'es')} · Until ${fmt(season.to, 'en')}`});
+}
+if (RULES[rule]) fields.push({name: 'Regla del día · Rule of the day', value: `${RULES[rule]} · ${RULES_EN[rule]}`, inline: true});
+if (sunday) fields.push({name: 'Es domingo · Sunday doubles', value: `Combate Doble contra **${duoOf(date).name}** · Double Battle`, inline: true});
+// Cómo fue el reto de ayer en cada modo, y el más rápido en Difícil (con su apodo, el mismo que sale en el top del
 // juego). Si las estadísticas no responden, se publica igual sin el resumen.
 const prev = shift(date, -1);
 try {
-  const g = retoOpen(prev) && (await dailyStats(prev))?.reto;
-  if (g?.players) {
-    const best = (await dailyTop(prev, 'reto'))?.find(r => r.won);
-    fields.push({name: '📊 Ayer · Yesterday', value: `**${BOSSES[retoBoss(prev)].name}**: ${g.players} entrenadores · ganó el ${pct(g.wins, g.players)} %`
-      + (best ? `\n⚡ Más rápido · Fastest: **${best.nickname || 'Anónimo'}** (${best.turns} turnos)` : '')});
+  const all = retoOpen(prev) ? await dailyStats(prev) : null, normal = all?.[NORMAL.id], hard = all?.[RETO.id];
+  if (normal?.players || hard?.players) {
+    const line = (label, g) => g?.players && `${label}: ${g.players} ${g.players === 1 ? 'entrenador' : 'entrenadores'}, ganó el ${pct(g.wins, g.players)} %`;
+    const best = (await dailyTop(prev, RETO.id))?.find(r => r.won);
+    fields.push({name: 'Ayer · Yesterday', value: [`**${BOSSES[retoBoss(prev)].name}**`, line('Normal', normal), line('Difícil', hard),
+      best && `Más rápido en Difícil · Fastest on Hard: **${best.nickname || 'Anónimo'}** (${best.turns} turnos)`].filter(Boolean).join('\n')});
   }
 } catch (e) { console.log('Sin resumen de ayer:', e.message); }
 // El día que se abre una encuesta nueva, Pelipper la anuncia.
 try {
   const p = await currentPoll();
-  if (p?.is_open && p.opens === date) fields.push({name: '🗳️ Encuesta de Pelipper · Poll', value: `**${p.question_es}**\n${p.question_en}\n¡Vota en Redle! · Vote on Redle!`});
+  if (p?.is_open && p.opens === date) fields.push({name: 'Encuesta de Pelipper · Poll', value: `**${p.question_es}**\n${p.question_en}\nSe vota en Redle · Vote on Redle`});
 } catch (e) { console.log('Sin encuesta:', e.message); }
 
 await post({
   forum: true,
-  thread: `⭐ #${n} · ${boss.name}`,
-  content: `<@&${ROLE_RETO}>${sunday ? ` <@&${ROLE_DOBLES}>` : ''} ¡Correo urgente! ✉️`,
+  thread: `#${n} · ${boss.name}${rematch ? ' (revancha)' : ''}`,
+  content: `<@&${ROLE_RETO}>${sunday ? ` <@&${ROLE_DOBLES}>` : ''} Pelipper trae el reto de hoy.`,
   allowed_mentions: {roles: [ROLE_RETO, ...(sunday ? [ROLE_DOBLES] : [])]},
   embeds: [{
-    title: `⭐ Reto del día #${n}: ${boss.name} te espera`,
-    url: 'https://redle.pages.dev/?vs=reto',
-    description: `**${boss.name}** te espera con su equipo de los juegos. El mismo equipo para todo el mundo: elige quién empieza y a por ${him}, tienes 3 intentos. Comenta aquí cómo te ha ido (las estrategias ganadoras, entre ||spoilers||).\n\n🇬🇧 **${boss.name}** awaits with ${them === 'her' ? 'her' : 'his'} real in-game team. Same team for everyone: choose your lead and take ${them} on!`,
+    title: `Reto #${n}: ${boss.name}`,
+    url: 'https://redle.pages.dev/',
+    description: `${tag.es}${rematch ? ` ${TAGLINES.rematch.es}` : ''}\n\nEl mismo equipo para todo el mundo, en **Normal** (tu equipo bien entrenado) o en **Difícil** (sin EVs), con tres intentos en cada uno. Cuéntanos aquí qué tal te ha ido; si das la estrategia, mejor entre ||spoilers||.\n\n_${tag.en}${rematch ? ` ${TAGLINES.rematch.en}` : ''} Same team for everyone, on Normal or Hard, three tries each._`,
     color: 0xffcb05,
     thumbnail: {url: `${SD}sprites/trainers/${boss.id}.png`},
     fields,
@@ -65,26 +82,32 @@ console.log(`Publicado el reto #${n} (${boss.name}).`);
 const monday = new Date(Date.parse(date + 'T12:00:00Z')).getUTCDay() === 1;
 if (monday || process.argv.includes('--weekly')) {
   try {
-    const from = shift(date, -7), to = shift(date, -1), w = await weeklyReto(from, to);
-    const days = (w?.days || []).filter(d => d.players);
+    const from = shift(date, -7), to = shift(date, -1);
+    const [hard, normal] = await Promise.all([weeklyReto(from, to, RETO.id), weeklyReto(from, to, NORMAL.id)]);
+    const byDay = new Map();
+    for (const [mode, w] of [['hard', hard], ['normal', normal]]) for (const d of w?.days || []) if (d.players) byDay.set(d.day, {...byDay.get(d.day), [mode]: d});
+    const days = [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b));
     if (days.length) {
       const DOW = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
       const dow = d => DOW[new Date(Date.parse(d + 'T12:00:00Z')).getUTCDay()];
-      const players = days.reduce((a, d) => a + d.players, 0), wins = days.reduce((a, d) => a + d.wins, 0);
-      const hardest = days.reduce((a, d) => (pct(d.wins, d.players) < pct(a.wins, a.players) ? d : a));
-      const medals = ['🥇', '🥈', '🥉'], champs = (w.champs || []).slice(0, 3);
+      const games = days.flatMap(([, v]) => Object.values(v)), players = games.reduce((a, d) => a + d.players, 0), wins = games.reduce((a, d) => a + d.wins, 0);
+      const won = (label, d) => d && `${label} ${pct(d.wins, d.players)} % de ${d.players}`;
+      const hardDays = days.filter(([, v]) => v.hard), hardest = hardDays.length && hardDays.reduce((a, b) => (pct(b[1].hard.wins, b[1].hard.players) < pct(a[1].hard.wins, a[1].hard.players) ? b : a));
+      const medals = ['🥇', '🥈', '🥉'], top = (w, label) => (w?.champs || []).slice(0, 3).length
+        ? [{name: label, value: w.champs.slice(0, 3).map((c, i) => `${medals[i]} **${c.nickname}**: ${c.wins} ${c.wins === 1 ? 'reto' : 'retos'}`).join('\n')}] : [];
       await post({
-        thread: `🏆 Resumen de la semana · ${from.slice(8)}/${from.slice(5, 7)} – ${to.slice(8)}/${to.slice(5, 7)}`,
+        thread: `Resumen de la semana · ${from.slice(8)}/${from.slice(5, 7)} – ${to.slice(8)}/${to.slice(5, 7)}`,
         embeds: [{
-          title: '🏆 Así fue la semana en Redle · Weekly recap',
+          title: 'Así fue la semana en Redle · Weekly recap',
           url: 'https://redle.pages.dev/',
-          description: days.map(d => `**${dow(d.day)} ${+d.day.slice(8)}** · ${BOSSES[retoBoss(d.day)].name}: ${d.players} entrenadores, ganó el ${pct(d.wins, d.players)} %`).join('\n'),
+          description: `Ganó el… · Won by…\n${days.map(([d, v]) => `**${dow(d)} ${+d.slice(8)}** · ${BOSSES[retoBoss(d)].name}: ${[won('Normal', v.normal), won('Difícil', v.hard)].filter(Boolean).join(' · ')}`).join('\n')}`,
           color: 0x2a75bb,
           fields: [
-            {name: '📊 La semana · The week', value: `${players} combates en el reto del día · ${wins} victorias (${pct(wins, players)} %)`},
-            {name: '🧊 El más duro · The toughest', value: `**${BOSSES[retoBoss(hardest.day)].name}** el ${dow(hardest.day)} ${+hardest.day.slice(8)}: solo ganó el ${pct(hardest.wins, hardest.players)} %`},
-            ...(champs.length ? [{name: '👑 Más retos ganados · Most wins', value: champs.map((c, i) => `${medals[i]} **${c.nickname}**: ${c.wins} ${c.wins === 1 ? 'reto' : 'retos'}`).join('\n')
-              + '\n_Ponte un apodo en tu tarjeta de entrenador para salir aquí._'}] : []),
+            {name: 'La semana · The week', value: `${players} combates en el reto del día, ${wins} victorias (${pct(wins, players)} %)`},
+            ...(hardest ? [{name: 'El más duro · The toughest', value: `**${BOSSES[retoBoss(hardest[0])].name}** el ${dow(hardest[0])} ${+hardest[0].slice(8)}: en Difícil solo ganó el ${pct(hardest[1].hard.wins, hardest[1].hard.players)} %`}] : []),
+            ...top(hard, 'Más retos ganados en Difícil · Most wins on Hard'),
+            ...top(normal, 'Más retos ganados en Normal · Most wins on Normal'),
+            {name: '​', value: '_Ponte un apodo en tu tarjeta de entrenador para salir aquí._'},
           ],
           footer: {text: FOOTER},
         }],

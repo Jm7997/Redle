@@ -3,11 +3,13 @@
 import {Battle, Dex} from '@pkmn/sim';
 import {TeamGenerators} from '@pkmn/randoms';
 import {BALANCE} from './balance.js';
+import {dayNumber, retoBoss, rotationAt, addDays} from './roster.js';
+
+export {dayNumber, retoBoss, rotationAt, ROSTER_MAX} from './roster.js';
 
 export const FORMAT = 'gen9customgame';
 export const POOL_SIZE = 6;
 export const TEAM_SIZE = 6;
-const EPOCH = Date.UTC(2026, 9, 12); // día 1 de Redle
 const dex = Dex.forGen(9);
 const toID = s => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
 
@@ -30,10 +32,6 @@ export function msToNext(d = new Date()) {
   return (86400 - since) * 1000 - d.getMilliseconds();
 }
 
-export function dayNumber(date) {
-  return Math.round((Date.parse(date + 'T00:00:00Z') - EPOCH) / 864e5) + 1;
-}
-
 // FNV-1a → 4 palabras de 16 bits, formato de semilla de Showdown.
 export function seedFor(text) {
   const out = [];
@@ -49,7 +47,7 @@ export function seedFor(text) {
 // elegidos cada día entre los de Redle. Entre combate y combate tu equipo se cura.
 export const LEAGUE = {id: 'liga', gens: [1, 9], maxEVs: 508, team: [], rounds: 5, gimmicks: ['tera', 'mega', 'dynamax']};
 export function leagueLineup(date) {
-  const r = rng(`liga:${date}`), ids = bossIds(date);
+  const r = rng(`liga:${date}`), ids = activeIds(date);
   for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
   return ids.slice(0, LEAGUE.rounds);
 }
@@ -114,13 +112,13 @@ export const dailyPool = (date, boss = 'red') => poolFor(boss, date, BALANCE[`${
 // tocaban 8 Pokémon y elegías 6; desde el 6-11 el reto son los 6 del día de ese rival, los mismos para todos (el primer
 // día se ganó el 92 %: con 8 para elegir siempre había un equipazo). Elegir 6 de 8 pasa al resto de campeones.
 export const RETO = {id: 'reto', from: '2026-11-05'};
-const RETO_ORDER = ['red', 'cynthia', 'lance', 'wallace', 'leon', 'blue', 'steven', 'iris'];
-// Desde el 30-11-2026 entra Ghetsis en la rueda (9 rivales): se estrena ese día y luego sigue el orden de siempre desde
-// donde iba. Antes, la rueda de 8 tal cual (los retos pasados no cambian).
-const RETO_ORDER_9 = {from: '2026-11-30', order: ['ghetsis', 'cynthia', 'lance', 'wallace', 'leon', 'blue', 'steven', 'iris', 'red']};
-const wheel = (order, date, from) => order[((dayNumber(date) - dayNumber(from)) % order.length + order.length) % order.length];
+// La rueda de rivales del reto (y, desde el 7-12-2026, la rotación de campeones) está en roster.js.
 export const retoOpen = date => date >= RETO.from;
-export const retoBoss = date => (date >= RETO_ORDER_9.from ? wheel(RETO_ORDER_9.order, date, RETO_ORDER_9.from) : wheel(RETO_ORDER, date, RETO.from));
+// Desde el 2-12-2026 el reto se juega en dos modos, cada uno con sus 3 intentos, su clasificación y su % de victorias:
+// Difícil (el de siempre, modo 'reto': tus 6 sin EVs) y Normal (modo 'normal': los mismos 6, entrenados como los de un
+// jugador de competitivo, ver competitive). Los rivales son los mismos en los dos.
+export const NORMAL = {id: 'normal'};
+export const isReto = mode => mode === RETO.id || mode === NORMAL.id;
 // Desde el 6-11, contra cualquier campeón tus Pokémon llegan sin EVs (IVs perfectos) y, salvo en el reto, te tocan 8
 // para elegir 6. En la Liga, en cambio, llegas entrenado al máximo, como sus rivales (ver leaguePool).
 export const PICK_FROM = '2026-11-06';
@@ -136,12 +134,15 @@ function eight(boss, date, more) {
   return [...six, ...extra.slice(0, PICK.size - six.length)];
 }
 // `date` puede ser una clave de práctica (equipo al azar): entonces el rival se pasa aparte.
-export const retoPool = (date, boss = retoBoss(date)) => (date >= PICK_FROM ? balanced(boss, date, {maxEVs: 0}) : eight(boss, date, {}));
+export function retoPool(date, boss = retoBoss(date), mode = RETO.id) {
+  const more = mode === NORMAL.id ? {trained: 'competitive'} : {};
+  return date >= PICK_FROM ? balanced(boss, date, {maxEVs: 0, ...more}) : eight(boss, date, more);
+}
 // Tu equipo contra un campeón fuera del reto: desde el 6-11, 8 sin EVs para elegir 6.
 export const bossPool = (date, boss) => (date >= PICK_FROM ? eight(boss, date, {maxEVs: 0}) : dailyPool(date, boss));
 
 // Equipo de cualquier modo en un día (para el Salón de la Fama y la Pokédex, que salen del historial).
-export const poolOf = (mode, date) => (mode === 'liga' ? leaguePool(date) : mode === RETO.id ? retoPool(date)
+export const poolOf = (mode, date) => (mode === 'liga' ? leaguePool(date) : isReto(mode) ? retoPool(date, retoBoss(date), mode)
   : mode === DOUBLES.id ? dailyPool(date, mode) : bossPool(date, mode));
 // Todos los Pokémon que te pueden tocar en cualquier modo, sin repetir formas, en orden de Pokédex.
 let dexCache;
@@ -160,7 +161,7 @@ export function pokedexList() {
   return (dexCache = [...list.values()].sort((a, b) => a.num - b.num));
 }
 
-function pool(key, {gens: [lo, hi], team, maxEVs, maxIVs = 31, format = 9, gimmicks = [], doubles = false, trained = false, rule = 'none'}) {
+function pool(key, {gens: [lo, hi], team, maxEVs, maxIVs = 31, format = 9, gimmicks = [], doubles = false, trained = false, rule = 'none', shareGimmick = false}) {
   const gen = TeamGenerators.getTeamGenerator(`gen${format}random${doubles ? 'doubles' : ''}battle`, seedFor(`pool:${key}`));
   const dex = Dex.forGen(format);
   const sets = doubles ? gen.randomDoublesSets : gen.randomSets; // cada formato tiene su propia lista de Pokémon
@@ -169,16 +170,18 @@ function pool(key, {gens: [lo, hi], team, maxEVs, maxIVs = 31, format = 9, gimmi
   const candidates = Object.keys(sets).map(id => dex.species.get(id))
     .filter(sp => sp.gen >= lo && sp.gen <= hi && sp.bst >= 420 && !sp.tags.some(t => NOT_ALLOWED.has(t)) && !taken.has(sp.baseSpecies));
   const r = rng(`pick:${key}`), out = [], seen = new Set();
+  // Contra quien megaevoluciona, el primero de tu equipo también puede hacerlo (y luckyGimmick le da su megapiedra).
+  const megas = shareGimmick && gimmicks.includes('mega') ? candidates.filter(sp => (sp.otherFormes || []).map(f => dex.species.get(f)).some(f => f.isMega && f.requiredItem && f.isNonstandard !== 'Future')) : []; // las de X/Y y ROZA (las de Leyendas Z-A aún no tienen sprites)
   while (out.length < POOL_SIZE) {
-    const sp = candidates[Math.floor(r() * candidates.length)];
+    const list = !out.length && megas.length ? megas : candidates, sp = list[Math.floor(r() * list.length)];
     if (seen.has(sp.baseSpecies)) continue;
     seen.add(sp.baseSpecies);
     const set = gen.randomSet(sp.name, {}, out.length === 0, doubles);
     if (!gimmicks.includes('tera')) noTeraBlast(set, sets[sp.id], key);
     if (rule === 'gravity') noGravityMoves(set, sets[sp.id], dex);
-    out.push({...set, level: 100, gigantamax: false, ...wildTraining(set, key, maxEVs, maxIVs), ...(trained ? tailored(set) : {})});
+    out.push({...set, level: 100, gigantamax: false, ...wildTraining(set, key, maxEVs, maxIVs), ...(trained === 'competitive' ? competitive(set, rule) : trained ? tailored(set) : {})});
   }
-  luckyGimmick(out, key, gimmicks, dex);
+  luckyGimmick(out, key, gimmicks, dex, shareGimmick);
   return out;
 }
 
@@ -212,14 +215,24 @@ function noGravityMoves(set, data, dex) {
 // Un 5 % de que a uno de tus Pokémon le toque su megapiedra o su forma Gigamax (según lo que permita el
 // combate). Como mucho un Pokémon así por equipo.
 export const GIMMICK_CHANCE = 0.05;
-function luckyGimmick(team, key, gimmicks, dex) {
+// Contra los campeones que comparten mecanismo (shareGimmick), siempre: tu megapiedra o tu cristal Z.
+const Z_CRYSTAL = Object.fromEntries(Dex.forGen(9).items.all().filter(i => i.zMoveType && !i.zMoveFrom).map(i => [i.zMoveType, i.name]));
+function luckyGimmick(team, key, gimmicks, dex, sure) {
   const r = rng(`gimmick:${key}`);
-  if (r() >= GIMMICK_CHANCE) return;
-  const megaOf = set => dex.species.get(set.species).otherFormes?.map(f => dex.species.get(f)).find(f => f.isMega && f.requiredItem);
+  if (r() >= (sure ? 1 : GIMMICK_CHANCE)) return;
+  // El cristal Z del tipo de su ataque con STAB que más pega (o del que más pega, si no tiene).
+  const zOf = set => {
+    const hits = set.moves.map(m => dex.moves.get(m)).filter(m => m.category !== 'Status' && m.basePower > 1);
+    const stab = hits.filter(m => dex.species.get(set.species).types.includes(m.type));
+    const best = (stab.length ? stab : hits).sort((a, b) => b.basePower - a.basePower)[0];
+    return best && Z_CRYSTAL[best.type];
+  };
+  const megaOf = set => dex.species.get(set.species).otherFormes?.map(f => dex.species.get(f)).find(f => f.isMega && f.requiredItem && (!sure || f.isNonstandard !== 'Future'));
   const gmaxOf = set => dex.species.get(`${set.species}-Gmax`).exists;
   const options = [
     ...(gimmicks.includes('mega') ? team.filter(megaOf).map(set => () => { set.item = megaOf(set).requiredItem; }) : []),
     ...(gimmicks.includes('dynamax') ? team.filter(gmaxOf).map(set => () => { set.gigantamax = true; }) : []),
+    ...(gimmicks.includes('zmove') ? team.filter(zOf).map(set => () => { set.item = zOf(set); }) : []),
   ];
   if (options.length) options[Math.floor(r() * options.length)]();
 }
@@ -229,6 +242,26 @@ function luckyGimmick(team, key, gimmicks, dex) {
 function tailored(set) {
   const count = cat => set.moves.filter(m => dex.moves.get(m).category === cat).length, phys = count('Physical') >= count('Special');
   return {evs: {hp: 4, atk: phys ? 252 : 0, def: 0, spa: phys ? 0 : 252, spd: 0, spe: 252}, nature: phys ? 'Adamant' : 'Modest'};
+}
+
+// Modo Normal del reto: entrenado como lo haría un jugador de competitivo, según el papel de su set de Random Battle.
+// 508 EVs (252 + 252 + 4) donde le sirven y naturaleza a juego: los atacantes rápidos, a Ataque (o Ataque Especial) y
+// Velocidad; los rompemuros, igual pero con naturaleza de Ataque; los atacantes lentos, a PS y Ataque; los de apoyo y
+// los defensivos, a PS y a su defensa más floja. IVs perfectos salvo los que Random Battle ya deja a 0: el Ataque de los
+// especiales (por Juego Sucio y la confusión) y la Velocidad de los de Espacio Raro. Con Espacio Raro como regla del día,
+// todos van lo más lentos posible: así es como se juega.
+const ROLE_SPREAD = {'Bulky Support': 'wall', 'Bulky Setup': 'wall', 'Bulky Attacker': 'tank', 'AV Pivot': 'tank', 'Fast Support': 'support', Wallbreaker: 'breaker'};
+function competitive(set, rule) {
+  const count = cat => set.moves.filter(m => dex.moves.get(m).category === cat).length, phys = count('Physical') >= count('Special');
+  const base = dex.species.get(set.species).baseStats, atk = phys ? 'atk' : 'spa', guard = base.def <= base.spd ? 'def' : 'spd';
+  const slow = rule === 'trickroom' || set.ivs?.spe === 0, kind = ROLE_SPREAD[set.role] || 'fast';
+  const [a, b, c, plus] = kind === 'wall' ? ['hp', guard, guard === 'def' ? 'spd' : 'def', guard]
+    : kind === 'tank' || slow ? ['hp', atk, 'spd', atk]
+    : kind === 'support' ? ['hp', 'spe', 'def', 'spe']
+    : [atk, 'spe', 'hp', kind === 'breaker' ? atk : 'spe'];
+  const minus = slow ? 'spe' : phys ? 'spa' : 'atk';
+  return {evs: ev(a, b, c), ivs: {...IV31, atk: phys || set.ivs?.atk !== 0 ? 31 : 0, spe: slow ? 0 : 31},
+    nature: dex.natures.all().find(n => n.plus === plus && n.minus === minus).name};
 }
 
 // Generador pseudoaleatorio pequeño y determinista (mulberry32) a partir de un texto.
@@ -277,6 +310,19 @@ const mon = (species, item, ability, nature, evs, moves) => ({name: species, spe
 // objeto equipado cada uno (en el juego solo Pikachu lleva Bola Luminosa y Garchomp Baya Zidra; se mantienen).
 // `weather`: clima fijo del escenario
 // (en la cima del Monte Plateado de HGSS graniza siempre: daña a los que no son Hielo y Ventisca no falla).
+// Los Pokémon de la revancha de Lance en HGSS (ver BOSSES.lance).
+const LR = {
+  gyarados: mon('Gyarados', 'Leftovers', 'Intimidate', 'Adamant', ev('atk', 'spe'), ['Thunder Wave', 'Ice Fang', 'Waterfall', 'Dragon Dance']),
+  salamence: mon('Salamence', 'Lum Berry', 'Intimidate', 'Naive', ev('atk', 'spe', 'spa'), ['Flamethrower', 'Shadow Claw', 'Dragon Claw', 'Rest']),
+  garchomp: mon('Garchomp', 'Life Orb', 'Sand Veil', 'Jolly', ev('atk', 'spe'), ['Swords Dance', 'Outrage', 'Earthquake', 'Roar']),
+  altaria: mon('Altaria', 'Leftovers', 'Natural Cure', 'Modest', ev('hp', 'spa', 'def'), ['Perish Song', 'Dragon Breath', 'Double Team', 'Hyper Beam']),
+  charizard: mon('Charizard', 'Expert Belt', 'Blaze', 'Naive', ev('spa', 'spe', 'atk'), ['Flamethrower', 'Air Slash', 'Dragon Claw', 'Hyper Beam']),
+  dragonite: mon('Dragonite', 'Sitrus Berry', 'Inner Focus', 'Modest', ev('spa', 'spe', 'hp'), ['Fire Blast', 'Safeguard', 'Draco Meteor', 'Hyper Beam']),
+};
+
+// rematch: su equipo de revancha de los juegos, para las temporadas en que vuelve con él (ROTATIONS en roster.js).
+// Mismas reglas que los equipos de siempre: especie, habilidad y ataques del juego; el objeto del juego si lo llevaba y,
+// si no, uno acorde; nivel 100, IVs 31, y EVs y naturaleza a juego.
 export const BOSSES = {
   blue: {
     // HGSS, líder de Ciudad Verde (pret/pokeheartgold). Antiguo Campeón de Kanto.
@@ -315,14 +361,9 @@ export const BOSSES = {
     ],
     // Hasta el 14-10-2026 se jugó con su equipo de revancha: se conserva para que los combates guardados y las
     // repeticiones de esos días cuadren.
-    oldTeam: {until: '2026-10-15', team: [
-      mon('Gyarados', 'Leftovers', 'Intimidate', 'Adamant', ev('atk', 'spe'), ['Thunder Wave', 'Ice Fang', 'Waterfall', 'Dragon Dance']),
-      mon('Salamence', 'Lum Berry', 'Intimidate', 'Naive', ev('atk', 'spe', 'spa'), ['Flamethrower', 'Shadow Claw', 'Dragon Claw', 'Rest']),
-      mon('Garchomp', 'Life Orb', 'Sand Veil', 'Jolly', ev('atk', 'spe'), ['Swords Dance', 'Outrage', 'Earthquake', 'Roar']),
-      mon('Altaria', 'Leftovers', 'Natural Cure', 'Modest', ev('hp', 'spa', 'def'), ['Perish Song', 'Dragon Breath', 'Double Team', 'Hyper Beam']),
-      mon('Charizard', 'Expert Belt', 'Blaze', 'Naive', ev('spa', 'spe', 'atk'), ['Flamethrower', 'Air Slash', 'Dragon Claw', 'Hyper Beam']),
-      mon('Dragonite', 'Sitrus Berry', 'Inner Focus', 'Modest', ev('spa', 'spe', 'hp'), ['Fire Blast', 'Safeguard', 'Draco Meteor', 'Hyper Beam']),
-    ]},
+    oldTeam: {until: '2026-10-15', team: [LR.gyarados, LR.salamence, LR.garchomp, LR.altaria, LR.charizard, LR.dragonite]},
+    // Revancha (HGSS, tras ganar a Red; pret/pokeheartgold y Pokémon Wiki), en el orden del juego.
+    rematch: {game: 'HGSS', team: [LR.gyarados, LR.salamence, LR.altaria, LR.charizard, LR.garchomp, LR.dragonite]},
   },
   steven: {
     // Rubí y Zafiro, Campeón de Hoenn (pret/pokeruby).
@@ -358,6 +399,15 @@ export const BOSSES = {
       mon('Milotic', 'Leftovers', 'Marvel Scale', 'Modest', ev('hp', 'spa', 'spd'), ['Surf', 'Ice Beam', 'Mirror Coat', 'Dragon Pulse']),
       mon('Garchomp', 'Sitrus Berry', 'Sand Veil', 'Jolly', ev('atk', 'spe'), ['Dragon Rush', 'Earthquake', 'Flamethrower', 'Giga Impact']),
     ],
+    // Diamante Brillante y Perla Reluciente, segunda revancha (Pokémon Wiki): la famosa, con Porygon-Z y todos con objeto.
+    rematch: {game: 'BDSP', team: [
+      mon('Spiritomb', 'Sitrus Berry', 'Pressure', 'Modest', ev('hp', 'spa', 'spd'), ['Shadow Ball', 'Dark Pulse', 'Will-O-Wisp', 'Sucker Punch']),
+      mon('Porygon-Z', 'Expert Belt', 'Adaptability', 'Modest', ev('spa', 'spe'), ['Hyper Beam', 'Shadow Ball', 'Ice Beam', 'Thunderbolt']),
+      mon('Togekiss', 'Leftovers', 'Serene Grace', 'Timid', ev('spa', 'spe'), ['Air Slash', 'Dazzling Gleam', 'Aura Sphere', 'Thunder Wave']),
+      mon('Lucario', 'Focus Sash', 'Inner Focus', 'Adamant', ev('atk', 'spe'), ['Close Combat', 'Meteor Mash', 'Earthquake', 'Extreme Speed']),
+      mon('Milotic', 'Flame Orb', 'Marvel Scale', 'Bold', ev('hp', 'def', 'spa'), ['Recover', 'Mirror Coat', 'Ice Beam', 'Scald']),
+      mon('Garchomp', 'Yache Berry', 'Rough Skin', 'Jolly', ev('atk', 'spe'), ['Dragon Claw', 'Earthquake', 'Swords Dance', 'Poison Jab']),
+    ]},
   },
   iris: {
     // Negro 2 y Blanco 2, Campeona de Teselia (Serebii; habilidades y objetos del juego).
@@ -371,6 +421,16 @@ export const BOSSES = {
       mon('Lapras', 'Leftovers', 'Water Absorb', 'Modest', ev('hp', 'spa', 'spd'), ['Surf', 'Ice Beam', 'Thunderbolt', 'Sing']),
       mon('Haxorus', 'Focus Sash', 'Mold Breaker', 'Jolly', ev('atk', 'spe'), ['Earthquake', 'X-Scissor', 'Dual Chop', 'Dragon Dance']),
     ],
+    // Negro 2 y Blanco 2, revancha en Modo Desafío (Pokémon Wiki): Salamence en lugar de Druddigon y objetos del juego.
+    rematch: {game: 'B2W2', team: [
+      mon('Hydreigon', 'Wise Glasses', 'Levitate', 'Modest', ev('spa', 'spe'), ['Fire Blast', 'Focus Blast', 'Dragon Pulse', 'Surf']),
+      mon('Salamence', 'Life Orb', 'Intimidate', 'Naive', ev('spa', 'spe', 'atk'), ['Fire Blast', 'Earthquake', 'Draco Meteor', 'Crunch']),
+      mon('Aggron', 'Muscle Band', 'Rock Head', 'Adamant', ev('hp', 'atk', 'spd'), ['Earthquake', 'Double-Edge', 'Head Smash', 'Autotomize']),
+      // Gema Voladora + Acróbata: la gema se gasta antes del golpe y Acróbata pega el doble, como en el juego.
+      mon('Archeops', 'Flying Gem', 'Defeatist', 'Jolly', ev('atk', 'spe'), ['Acrobatics', 'Stone Edge', 'Dragon Claw', 'Endeavor']),
+      mon('Lapras', 'Zoom Lens', 'Water Absorb', 'Modest', ev('hp', 'spa', 'spd'), ['Hydro Pump', 'Blizzard', 'Thunder', 'Sing']),
+      mon('Haxorus', 'Focus Sash', 'Mold Breaker', 'Jolly', ev('atk', 'spe'), ['Earthquake', 'Guillotine', 'Outrage', 'Dragon Dance']),
+    ]},
   },
   ghetsis: {
     // Blanco y Negro, combate final en el Castillo de N (Pokémon Wiki): especies, habilidades y ataques del juego.
@@ -387,6 +447,17 @@ export const BOSSES = {
       mon('Eelektross', '', 'Levitate', 'Brave', ev('hp', 'atk', 'spa'), ['Wild Charge', 'Crunch', 'Flamethrower', 'Acrobatics']),
       mon('Hydreigon', 'Life Orb', 'Levitate', 'Modest', ev('spa', 'spe'), ['Fire Blast', 'Surf', 'Focus Blast', 'Dragon Pulse']),
     ],
+    // Negro 2 y Blanco 2, combate final en el Barco Plasma (Pokémon Wiki).
+    rematch: {game: 'B2W2', team: [
+      mon('Cofagrigus', 'Leftovers', 'Mummy', 'Bold', ev('hp', 'def', 'spa'), ['Protect', 'Shadow Ball', 'Toxic', 'Psychic']),
+      // Sin objeto a propósito: Acróbata dobla su potencia si no lleva nada.
+      mon('Eelektross', '', 'Levitate', 'Brave', ev('atk', 'spa', 'hp'), ['Thunderbolt', 'Crunch', 'Flamethrower', 'Acrobatics']),
+      mon('Drapion', 'Scope Lens', 'Sniper', 'Jolly', ev('atk', 'spe'), ['Night Slash', 'Earthquake', 'Poison Fang', 'X-Scissor']),
+      mon('Toxicroak', 'Black Sludge', 'Anticipation', 'Adamant', ev('atk', 'spe'), ['Poison Jab', 'Sucker Punch', 'Shadow Ball', 'Brick Break']),
+      mon('Seismitoad', 'Sitrus Berry', 'Poison Touch', 'Lonely', ev('hp', 'atk', 'spa'), ['Muddy Water', 'Sludge Wave', 'Earthquake', 'Drain Punch']),
+      // Frustración pega más cuanto menos te quiere: sus Pokémon no le tienen ningún cariño (amistad 0, potencia 102).
+      {...mon('Hydreigon', 'Life Orb', 'Levitate', 'Adamant', ev('atk', 'spe'), ['Dragon Rush', 'Crunch', 'Rock Slide', 'Frustration']), happiness: 0},
+    ]},
   },
   leon: {
     // Espada y Escudo, Campeón de Galar (Serebii; variante con Seismitoad y Cinderace).
@@ -401,11 +472,116 @@ export const BOSSES = {
       mon('Charizard', 'Power Herb', 'Blaze', 'Timid', ev('spa', 'spe'), ['Fire Blast', 'Air Slash', 'Solar Beam', 'Ancient Power']),
     ],
   },
+  // ---------- Llegan el 7-12-2026, con la rotación de campeones (Pokémon Wiki: especies, habilidades y ataques del juego;
+  // objeto del juego si lo llevaban y, si no, uno acorde) ----------
+  // `gimmicks`: lo que se puede usar en sus combates; `shareGimmick`: tu equipo también lo trae (tu megapiedra o tu cristal Z).
+  alder: {
+    // Negro y Blanco, Campeón de Teselia.
+    id: 'alder', name: 'Alder', gens: [1, 5], maxEVs: 252, from: '2026-12-07',
+    team: [
+      mon('Accelgor', 'Life Orb', 'Hydration', 'Timid', ev('spa', 'spe'), ['Focus Blast', 'Bug Buzz', 'Me First', 'Energy Ball']),
+      // Piel Tosca y Casco Dentado: tocarle sale caro.
+      mon('Druddigon', 'Rocky Helmet', 'Rough Skin', 'Adamant', ev('hp', 'atk', 'spd'), ['Outrage', 'Superpower', 'Night Slash', 'Payback']),
+      mon('Escavalier', 'Expert Belt', 'Swarm', 'Adamant', ev('hp', 'atk', 'spd'), ['X-Scissor', 'Iron Head', 'Aerial Ace', 'Giga Impact']),
+      mon('Bouffalant', 'Assault Vest', 'Sap Sipper', 'Adamant', ev('hp', 'atk', 'spd'), ['Head Charge', 'Megahorn', 'Earthquake', 'Stone Edge']),
+      mon('Vanilluxe', 'Leftovers', 'Ice Body', 'Modest', ev('hp', 'spa', 'spd'), ['Blizzard', 'Flash Cannon', 'Light Screen', 'Acid Armor']),
+      mon('Volcarona', 'Sitrus Berry', 'Flame Body', 'Timid', ev('spa', 'spe'), ['Overheat', 'Quiver Dance', 'Bug Buzz', 'Hyper Beam']),
+    ],
+  },
+  diantha: {
+    // X e Y, Campeona de Kalos: su Gardevoir megaevoluciona (lleva Gardevoirita en el juego).
+    id: 'diantha', name: 'Diantha', gens: [1, 6], maxEVs: 252, from: '2026-12-07', gimmicks: ['mega'], shareGimmick: true,
+    team: [
+      mon('Hawlucha', 'Life Orb', 'Limber', 'Jolly', ev('atk', 'spe'), ['Swords Dance', 'Flying Press', 'Poison Jab', 'X-Scissor']),
+      mon('Tyrantrum', 'Expert Belt', 'Strong Jaw', 'Adamant', ev('atk', 'spe'), ['Head Smash', 'Dragon Claw', 'Earthquake', 'Crunch']),
+      mon('Aurorus', 'Light Clay', 'Refrigerate', 'Modest', ev('hp', 'spa', 'spd'), ['Reflect', 'Light Screen', 'Blizzard', 'Thunder']),
+      mon('Gourgeist', 'Leftovers', 'Pickup', 'Impish', ev('hp', 'def', 'atk'), ['Trick-or-Treat', 'Phantom Force', 'Seed Bomb', 'Shadow Sneak']),
+      mon('Goodra', 'Assault Vest', 'Sap Sipper', 'Modest', ev('hp', 'spa', 'spd'), ['Dragon Pulse', 'Fire Blast', 'Muddy Water', 'Focus Blast']),
+      mon('Gardevoir', 'Gardevoirite', 'Trace', 'Timid', ev('spa', 'spe'), ['Psychic', 'Moonblast', 'Thunderbolt', 'Shadow Ball']),
+    ],
+  },
+  kukui: {
+    // Sol y Luna, el Profesor Kukui en la Liga de Alola (variante con Incineroar): su movimiento Z, con Pirostal Z.
+    id: 'kukui', name: 'Kukui', gens: [1, 7], maxEVs: 252, from: '2026-12-07', gimmicks: ['zmove'], shareGimmick: true,
+    team: [
+      mon('Lycanroc', 'Focus Sash', 'Keen Eye', 'Jolly', ev('atk', 'spe'), ['Stone Edge', 'Accelerock', 'Crunch', 'Stealth Rock']),
+      mon('Ninetales-Alola', 'Expert Belt', 'Snow Cloak', 'Timid', ev('spa', 'spe'), ['Dazzling Gleam', 'Blizzard', 'Ice Shard', 'Safeguard']),
+      mon('Braviary', 'Sitrus Berry', 'Keen Eye', 'Jolly', ev('atk', 'spe'), ['Crush Claw', 'Brave Bird', 'Whirlwind', 'Tailwind']),
+      mon('Magnezone', 'Leftovers', 'Sturdy', 'Modest', ev('hp', 'spa', 'spd'), ['Thunderbolt', 'Flash Cannon', 'Thunder Wave', 'Mirror Coat']),
+      mon('Snorlax', 'Assault Vest', 'Thick Fat', 'Adamant', ev('hp', 'atk', 'spd'), ['Body Slam', 'Crunch', 'Heavy Slam', 'High Horsepower']),
+      mon('Incineroar', 'Firium Z', 'Blaze', 'Adamant', ev('hp', 'atk', 'spd'), ['Flare Blitz', 'Darkest Lariat', 'Outrage', 'Cross Chop']),
+    ],
+  },
+  silver: {
+    // Oro HeartGold y Plata SoulSilver, el último combate contra tu rival (Meseta Añil, variante con Feraligatr).
+    id: 'silver', name: 'Silver', gens: [1, 2], maxEVs: 252, from: '2026-12-07',
+    team: [
+      // Sin evolucionar, como en el juego: con Mineral Evolutivo.
+      mon('Sneasel', 'Eviolite', 'Inner Focus', 'Jolly', ev('atk', 'spe'), ['Icy Wind', 'Metal Claw', 'Shadow Claw', 'Feint Attack']),
+      mon('Magneton', 'Eviolite', 'Magnet Pull', 'Modest', ev('hp', 'spa', 'spd'), ['Thunder Wave', 'Mirror Shot', 'Discharge', 'Magnet Bomb']),
+      mon('Alakazam', 'Light Clay', 'Synchronize', 'Timid', ev('spa', 'spe'), ['Reflect', 'Psychic', 'Focus Blast', 'Recover']),
+      mon('Gengar', 'Focus Sash', 'Levitate', 'Timid', ev('spa', 'spe'), ['Sludge Bomb', 'Shadow Ball', 'Confuse Ray', 'Dark Pulse']),
+      mon('Crobat', 'Black Sludge', 'Inner Focus', 'Naive', ev('atk', 'spe', 'spa'), ['Air Cutter', 'Confuse Ray', 'Toxic', 'Fly']),
+      mon('Feraligatr', 'Life Orb', 'Torrent', 'Adamant', ev('atk', 'spe'), ['Aqua Tail', 'Slash', 'Ice Fang', 'Crunch']),
+    ],
+  },
+  geeta: {
+    // Escarlata y Púrpura, la Campeona Superior en la evaluación de Campeón: teracristaliza a Glimmora al tipo Roca.
+    id: 'geeta', name: 'Geeta', gens: [1, 9], maxEVs: 252, from: '2026-12-07', gimmicks: ['tera'],
+    team: [
+      mon('Espathra', 'Life Orb', 'Opportunist', 'Timid', ev('spa', 'spe'), ['Lumina Crash', 'Dazzling Gleam', 'Quick Attack', 'Reflect']),
+      mon('Gogoat', 'Leftovers', 'Sap Sipper', 'Adamant', ev('hp', 'atk', 'def'), ['Horn Leech', 'Zen Headbutt', 'Play Rough', 'Bulk Up']),
+      mon('Veluza', 'Expert Belt', 'Mold Breaker', 'Adamant', ev('atk', 'spe'), ['Aqua Jet', 'Liquidation', 'Psycho Cut', 'Ice Fang']),
+      mon('Avalugg', 'Rocky Helmet', 'Own Tempo', 'Impish', ev('hp', 'def', 'atk'), ['Avalanche', 'Crunch', 'Earthquake', 'Body Press']),
+      mon('Kingambit', 'Assault Vest', 'Supreme Overlord', 'Adamant', ev('hp', 'atk', 'spd'), ['Iron Head', 'Kowtow Cleave', 'Zen Headbutt', 'Stone Edge']),
+      {...mon('Glimmora', 'Focus Sash', 'Toxic Debris', 'Modest', ev('spa', 'spe'), ['Tera Blast', 'Sludge Wave', 'Earth Power', 'Dazzling Gleam']), teraType: 'Rock'},
+    ],
+  },
+  nemona: {
+    // Escarlata y Púrpura, el combate de Campeona al final de la Senda Victoriosa (variante con Meowscarada, que
+    // teracristaliza al tipo Planta).
+    id: 'nemona', name: 'Nemona', gens: [1, 9], maxEVs: 252, from: '2026-12-07', gimmicks: ['tera'],
+    team: [
+      mon('Lycanroc', 'Focus Sash', 'Sand Rush', 'Jolly', ev('atk', 'spe'), ['Accelerock', 'Drill Run', 'Stone Edge', 'Stealth Rock']),
+      mon('Goodra', 'Assault Vest', 'Sap Sipper', 'Modest', ev('hp', 'spa', 'spd'), ['Dragon Pulse', 'Muddy Water', 'Ice Beam', 'Sludge Bomb']),
+      mon('Dudunsparce', 'Leftovers', 'Serene Grace', 'Adamant', ev('hp', 'atk', 'spd'), ['Hyper Drill', 'Drill Run', 'Dragon Rush', 'Coil']),
+      mon('Orthworm', 'Rocky Helmet', 'Earth Eater', 'Impish', ev('hp', 'def', 'atk'), ['Iron Tail', 'Body Press', 'Earthquake', 'Rock Blast']),
+      mon('Pawmot', 'Expert Belt', 'Volt Absorb', 'Jolly', ev('atk', 'spe'), ['Double Shock', 'Close Combat', 'Ice Punch', 'Quick Attack']),
+      {...mon('Meowscarada', 'Life Orb', 'Overgrow', 'Jolly', ev('atk', 'spe'), ['Flower Trick', 'Thunder Punch', 'Shadow Claw', 'Play Rough']), teraType: 'Grass'},
+    ],
+  },
+  giovanni: {
+    // Negro 2 y Blanco 2, Torneo Mundial Pokémon (Líderes de Kanto): el jefe del Team Rocket con sus bayas del juego.
+    id: 'giovanni', name: 'Giovanni', gens: [1, 1], maxEVs: 252, from: '2026-12-07',
+    team: [
+      mon('Rhyperior', 'Liechi Berry', 'Solid Rock', 'Adamant', ev('hp', 'atk', 'spd'), ['Drill Run', 'Stone Edge', 'Megahorn', 'Hammer Arm']),
+      mon('Golem', 'Rindo Berry', 'Sturdy', 'Adamant', ev('hp', 'atk', 'def'), ['Earthquake', 'Stealth Rock', 'Rock Blast', 'Roar']),
+      mon('Marowak', 'Yache Berry', 'Lightning Rod', 'Adamant', ev('hp', 'atk', 'spd'), ['Bonemerang', 'Stone Edge', 'Outrage', 'Thunder Punch']),
+      mon('Sandslash', 'Salac Berry', 'Sand Veil', 'Jolly', ev('atk', 'spe'), ['Earthquake', 'Rock Slide', 'Brick Break', 'Sandstorm']),
+      mon('Nidoking', 'Shuca Berry', 'Poison Point', 'Naive', ev('spa', 'spe', 'atk'), ['Earth Power', 'Sludge Wave', 'Megahorn', 'Blizzard']),
+      mon('Nidoqueen', 'Passho Berry', 'Poison Point', 'Quiet', ev('hp', 'spa', 'atk'), ['Earth Power', 'Poison Jab', 'Superpower', 'Thunder']),
+    ],
+  },
 };
 export const RED_TEAM = BOSSES.red.team;
 // Rivales que ya existían ese día (los que llegan después llevan `from`).
 export const bossOpen = (id, date) => !!BOSSES[id] && !(BOSSES[id].from > date);
 export const bossIds = date => Object.keys(BOSSES).filter(id => bossOpen(id, date));
+// Los que están en activo ese día (rotación de campeones, ver roster.js): pestaña, Liga y reto. Antes de la rotación, todos.
+export const activeIds = date => rotationAt(date)?.order.filter(id => bossOpen(id, date)) ?? bossIds(date);
+export const bossActive = (id, date) => !!BOSSES[id] && activeIds(date).includes(id);
+// ¿Viene ese día con su equipo de revancha?
+export const rematchOn = (id, date) => !!BOSSES[id]?.rematch && !!rotationAt(date)?.rematch.includes(id);
+// ¿Se estrena ese día? (no ha estado en activo ningún día antes: para decir que "llega" y no que "vuelve").
+export function debutOn(id, date) {
+  for (let d = BOSSES[id]?.from || '2026-10-12'; d < date; d = addDays(d, 1)) if (bossActive(id, d)) return false;
+  return true;
+}
+// El próximo día en activo de un campeón que descansa (o que aún no ha llegado), mirando hasta un año adelante.
+export function nextActive(id, date) {
+  for (let i = 1; i <= 366; i++) { const d = addDays(date, i); if (bossActive(id, d)) return d; }
+  return null;
+}
 
 // ---------- Domingo de dobles ----------
 // Cada domingo, dos rivales hacen equipo: 3 Pokémon de cada uno, con sets pensados para dobles y una idea común
@@ -514,6 +690,7 @@ export function teamOf(boss, key) {
   const b = BOSSES[boss], d = dateOf(key);
   if (boss === DOUBLES.id) return uniqueNames(duoOf(key).team.map(s => (d >= DOUBLES_HARD_FROM && DS_VGC[s.species]
     ? {...s, moves: s.moves.map(m => (m === DS_VGC[s.species][0] ? DS_VGC[s.species][1] : m))} : s)));
+  if (d && rematchOn(boss, d)) return uniqueNames(b.rematch.team);
   return uniqueNames(b.oldTeam && d && d < b.oldTeam.until ? b.oldTeam.team : b.team);
 }
 // Lance lleva tres Dragonite: en el registro del combate todos se llamaban igual y la interfaz mezclaba lo visto de
@@ -533,8 +710,12 @@ function uniqueNames(team) {
 // - En la Liga, el resto tiene un 10 % de usar uno: Mega (si alguno de su equipo puede), Dinamax o Tera.
 //   Mega y Dinamax van reservados a un Pokémon concreto; si cae antes de usarlo, puede teracristalizar a otro.
 export const BOSS_GIMMICK_CHANCE = 0.1;
+// Los de siempre de cada uno: Leon gigamaxiza a Charizard; Geeta y Nemona teracristalizan a su as (Diantha megaevoluciona
+// y Kukui usa su movimiento Z solos: van con la megapiedra y el cristal Z en el equipo).
+const PLANS = {leon: {kind: 'dynamax', species: 'Charizard'}, geeta: {kind: 'tera', species: 'Glimmora'}, nemona: {kind: 'tera', species: 'Meowscarada'}};
 export function bossPlan(key, boss) {
-  if (boss === 'leon') return {kind: 'dynamax', species: 'Charizard'};
+  if (PLANS[boss]) return PLANS[boss];
+  if (BOSSES[boss]?.gimmicks?.length) return null;
   if (!String(key).startsWith('liga')) return null;
   const r = rng(`plan:${boss}:${key}`);
   if (r() >= BOSS_GIMMICK_CHANCE) return null;
@@ -550,7 +731,7 @@ export function bossPlan(key, boss) {
 // El equipo del rival con lo que necesita su plan: la megapiedra o la marca de Dinamax (y Gigamax si existe).
 function bossTeam(boss, plan, key) {
   return teamOf(boss, key).map(s => {
-    if (!plan || s.species !== plan.species) return s;
+    if (!plan || s.species !== plan.species || plan.kind === 'tera') return s;
     if (plan.kind === 'mega') return {...s, item: plan.item};
     return {...s, dynamax: true, gigantamax: dex.species.get(`${s.species}-Gmax`).exists};
   });
@@ -927,6 +1108,7 @@ function decide(battle, sideId) {
   if (best < 0) return 'default';
   const r = req.active[0];
   const gimmick = r.canMegaEvo ? ' mega' : r.canDynamax && me.set.dynamax ? ' dynamax'
+    : r.canZMove?.[best] && zNow(side, me, foe, me.moveSlots[best].id) ? ' zmove'
     : r.canTerastallize && sideId === 'p2' && teraNow(battle, side, me, foe) ? ' terastallize' : '';
   return 'move ' + (best + 1) + gimmick;
 }
@@ -1132,11 +1314,20 @@ function doublesChoice(battle, side) {
   }).join(', ');
 }
 
+// Movimiento Z (uno por combate): lo guarda para cuando remata, cuando le quedan pocos PS o con su último Pokémon.
+function zNow(side, me, foe, moveId) {
+  const move = dex.moves.get(moveId), z = move.zMove?.basePower;
+  if (!z || move.category === 'Status') return false;
+  return estimate(me, foe, moveId) * z / (move.basePower || 60) >= foe.hp / foe.maxhp || me.hp / me.maxhp <= 0.5
+    || side.pokemon.filter(p => !p.fainted).length === 1;
+}
+
 // ¿Teracristaliza ahora el rival? Solo si su plan es Tera, o si el Pokémon reservado para Mega/Dinamax
 // cayó sin llegar a usarlo. Lo hace cuando el tipo Tera le protege del mejor ataque del rival o si es el último.
 function teraNow(battle, side, me, foe) {
   const plan = battle.bossPlan;
   if (!plan) return false;
+  if (plan.kind === 'tera' && plan.species) return me.set.species === plan.species;
   if (plan.kind !== 'tera') {
     const ace = side.pokemon.find(p => p.set.species === plan.species);
     const used = battle.log.some(l => l.startsWith('|-mega|p2a') || /^\|-start\|p2a: [^|]+\|Dynamax/.test(l));

@@ -341,6 +341,7 @@ body:not(.mode-liga) .welcome:not([hidden]) ~ .intro-text { display: none; }
 /* Megaevolución: el arcoíris del símbolo Mega (X/Y) */
 .gimmick.mega { --glow: #ffcf4a; background: linear-gradient(135deg, #f04a8c, #f7a33c 30%, #f4e04d 50%, #4fd18b 70%, #4a8ef0 85%, #9a5cf0); }
 /* Dinamax: energía roja y rosa de Galar */
+.gimmick.zmove { --glow: #ffd23f; background: linear-gradient(135deg, #fff3b0, #ffd23f 35%, #f08a24 70%, #c94a1a); color: #4a1d00; text-shadow: 0 1px 0 #ffffff88; }
 .gimmick.dmax { --glow: #ff2a6d; background: radial-gradient(circle at 30% 30%, #ff8fb3, #e8124f 55%, #8a0a35); }
 .gmax-tag { font: 700 9px/1.5 var(--pixel); padding: 0 5px; border-radius: 5px; color: #fff; background: radial-gradient(circle at 30% 30%, #ff8fb3, #e8124f); border: 1.5px solid #8a0a35; }
 /* Pokémon dinamaxizado: gigante y con aura roja */
@@ -1258,3 +1259,49 @@ body:has(#battle:not([hidden])) footer { color: #c9d0e6; }
 .poll-res li.mine span::after { content: ' ✓'; }
 #dlg-news .poll { margin-top: 8px; }
 .weekly:empty { display: none; }
+
+/* ---------- Reto del día: Normal y Difícil (como las llaves de Negro 2 y Blanco 2) ---------- */
+.reto-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; max-width: 520px; margin: 0 auto 10px; }
+.rm { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 6px 10px; border-radius: 14px; border: 3px solid var(--line); background: var(--panel);
+  box-shadow: 0 3px 0 var(--line); color: var(--text); text-decoration: none; opacity: .8; transition: transform .1s, opacity .1s; }
+.rm:hover { opacity: 1; transform: translateY(-2px); }
+.rm .icon-item { flex: none; scale: 1.4; }
+.rm span { display: grid; min-width: 0; line-height: 1.15; }
+.rm b { font: 700 17px var(--pixel); }
+.rm small { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rm i { margin-left: auto; font-style: normal; font-weight: 900; font-size: 12px; }
+.rm.on { opacity: 1; }
+.rm.normal.on { border-color: #2a9d4a; box-shadow: 0 3px 0 #1d6e34; }
+.rm.reto.on { border-color: var(--dex); box-shadow: 0 3px 0 var(--dex-dark); }
+
+/* ---------- Campeones: quién está, quién descansa ---------- */
+.champs-tab { cursor: pointer; font: inherit; }
+.champs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 8px; max-height: 60vh; overflow-y: auto; margin: 10px 0; }
+.champ { position: relative; display: flex; align-items: center; gap: 8px; padding: 4px 10px 4px 4px; border-radius: 12px; border: 2px solid var(--line); background: var(--panel-2); color: inherit; text-decoration: none; }
+a.champ:hover { border-color: var(--dex); transform: translateY(-1px); }
+.champ img { flex: none; image-rendering: pixelated; margin: -6px -4px; }
+.champ.rest img, .champ.soon img { filter: grayscale(1); opacity: .6; }
+.champ.soon img { filter: brightness(0); opacity: .45; }
+.champ.locked { filter: grayscale(.6); }
+.ch-txt { display: grid; gap: 1px; min-width: 0; line-height: 1.2; }
+.ch-txt b { font: 700 17px var(--pixel); }
+.ch-txt small { font-size: 12px; color: var(--muted); }
+.ch-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.champ .chip { font: 800 10px var(--body); font-style: normal; text-transform: uppercase; letter-spacing: .03em; padding: 1px 7px; border-radius: 10px; color: #fff; background: #2a9d4a; }
+.champ .chip.reto { background: var(--gold); color: #3a2a00; }
+.champ .chip.rest { background: #7b86a8; }
+.champ .chip.soon { background: var(--blue); }
+.champ .chip.rematch { background: #8a3fd1; }
+.ch-when { font-weight: 800; }
+.ch-medal { position: absolute; top: 4px; right: 6px; }
+.champs-next { padding-top: 8px; border-top: 1px dashed var(--line); }
+.rm-tag { display: inline-block; vertical-align: middle; font: 800 10px var(--body); text-transform: uppercase; letter-spacing: .03em; padding: 1px 7px; border-radius: 10px; color: #fff; background: #8a3fd1; }
+
+/* Efectos que se quedan en el Pokémon (confusión, Drenadoras, Mofa…): rojizos si le perjudican, azules si le ayudan */
+.st.vol { font: 700 10px/1.5 var(--body); letter-spacing: 0; padding: 0 5px; background: #b8434f; text-transform: none; }
+.st.vol.good { background: #2f78c4; }
+/* Barreras y demás de cada lado, con sus turnos: del color de su panel */
+.side-fx .sc-tags span b { font-weight: 900; color: #ffe08a; }
+.side-fx .sc-tags span.reflect { background: #b8691acc; } .side-fx .sc-tags span.lightscreen { background: #a8961ccc; } .side-fx .sc-tags span.auroraveil { background: #5f73c9cc; }
+.weather-badge b { color: var(--gold); }
+.side-fx.foe .sc-tags { translate: 0 -10px; }

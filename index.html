@@ -60,6 +60,7 @@
         <figure class="boss"><span class="boss-faces"><img class="boss-sprite" alt="" width="96" height="96"><img class="boss-sprite second" alt="" width="96" height="96" hidden></span><figcaption class="boss-name"></figcaption></figure>
       </div>
       <div id="lineup" class="lineup" hidden></div>
+      <nav id="reto-modes" class="reto-modes" aria-label="Modo" hidden></nav>
       <p id="difficulty" class="diff-chip" hidden></p>
       <p class="intro-text box" data-i18n="lead"></p>
       <details class="rules box" id="rules"><summary data-i18n="rulesTitle"></summary><p id="stage-rules"></p></details>
@@ -215,7 +216,7 @@
   <dialog id="dlg-trainer">
     <h2 data-i18n="trainerTitle"></h2>
     <div id="trainer-card" class="trainer-card"></div>
-    <div class="tc-links"><button class="secondary" id="btn-fame"></button><button class="secondary" id="btn-dex"></button><button class="secondary" id="btn-archive"></button></div>
+    <div class="tc-links"><button class="secondary" id="btn-fame"></button><button class="secondary" id="btn-dex"></button><button class="secondary" id="btn-archive"></button><button class="secondary" id="btn-champs" data-i18n="champsTitle"></button></div>
     <button class="secondary" id="btn-share-card" data-i18n="shareCard"></button>
     <div class="field">
       <label for="nick" data-i18n="nickLabel"></label>
@@ -246,6 +247,15 @@
     <div id="dex-tabs" class="dex-tabs"></div>
     <div id="dex-card" class="dex-card"></div>
     <div id="dex-grid" class="dex-grid"></div>
+    <button data-close data-i18n="close"></button>
+  </dialog>
+
+  <!-- Campeones: los que están en activo, los que descansan y cuándo vuelven (rotación de campeones). -->
+  <dialog id="dlg-champs">
+    <h2 data-i18n="champsTitle"></h2>
+    <p class="small" id="champs-lead"></p>
+    <div id="champs-list" class="champs"></div>
+    <p class="small champs-next" id="champs-next" hidden></p>
     <button data-close data-i18n="close"></button>
   </dialog>
 
