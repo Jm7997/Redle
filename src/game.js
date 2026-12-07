@@ -139,11 +139,17 @@ export function retoPool(date, boss = retoBoss(date), mode = RETO.id) {
   return date >= PICK_FROM ? balanced(boss, date, {maxEVs: 0, ...more}) : eight(boss, date, more);
 }
 // Tu equipo contra un campeón fuera del reto: desde el 6-11, 8 sin EVs para elegir 6.
-export const bossPool = (date, boss) => (date >= PICK_FROM ? eight(boss, date, {maxEVs: 0}) : dailyPool(date, boss));
+export const bossPool = (date, boss, normal = false) => (date >= PICK_FROM ? eight(boss, date, {maxEVs: 0, ...(normal ? {trained: 'competitive'} : {})}) : dailyPool(date, boss));
+// Normal contra el resto de campeones (desde el 8-12-2026, como en el reto): el modo <campeón>n (bluen, leonn…), con los
+// mismos 8 para elegir pero entrenados como en competitivo; su guardado, intentos y ranking van aparte. El modo con el
+// nombre del campeón a secas es Difícil, el de siempre.
+export const champNormal = id => id + 'n';
+export const champOf = mode => (BOSSES[mode] ? mode : typeof mode === 'string' && mode.endsWith('n') && BOSSES[mode.slice(0, -1)] ? mode.slice(0, -1) : null);
+export const isChampNormal = mode => !BOSSES[mode] && !!champOf(mode);
 
 // Equipo de cualquier modo en un día (para el Salón de la Fama y la Pokédex, que salen del historial).
 export const poolOf = (mode, date) => (mode === 'liga' ? leaguePool(date) : isReto(mode) ? retoPool(date, retoBoss(date), mode)
-  : mode === DOUBLES.id ? dailyPool(date, mode) : bossPool(date, mode));
+  : mode === DOUBLES.id ? dailyPool(date, mode) : bossPool(date, champOf(mode), isChampNormal(mode)));
 // Todos los Pokémon que te pueden tocar en cualquier modo, sin repetir formas, en orden de Pokédex.
 let dexCache;
 export function pokedexList() {

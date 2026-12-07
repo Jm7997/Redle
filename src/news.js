@@ -4,6 +4,13 @@
 // verá un punto rojo junto al enlace hasta que abra la lista.
 export const NEWS = [
   {
+    id: 29, date: '2026-12-08',
+    es: ['<b>Normal y Difícil también contra cada campeón.</b> Encima de tu equipo eliges: en Normal te tocan los mismos 8 Pokémon, pero entrenados como los de un jugador de competitivo; en Difícil, sin EVs, como siempre. Cada modo tiene sus intentos y su clasificación, y la medalla del campeón vale en los dos. Las pestañas recuerdan el último que elegiste. Lo pidió una carta al buzón de Pelipper: gracias.',
+      'Si intentas cambiar de Pokémon y algo lo tiene atrapado sin que lo supieras (el Imán de un Magneton, Sombra Trampa…), ahora te lo dice.'],
+    en: ["<b>Normal and Hard against every champion too.</b> Pick above your team: on Normal you get the same 8 Pokémon, trained the way a competitive player would; on Hard, no EVs, as always. Each mode has its own tries and ranking, and the champion's medal counts in both. The tabs remember the last one you picked. This came from a letter in Pelipper's mailbox: thank you.",
+      "If you try to switch and something has your Pokémon trapped without you knowing (a Magneton's Magnet Pull, Shadow Tag…), it now tells you."],
+  },
+  {
     id: 28, date: '2026-12-01',
     es: ['<b>El reto del día, en dos modos.</b> En <b>Normal</b>, tus seis Pokémon llegan entrenados como los de un jugador de competitivo: sus EVs donde les sirven y una naturaleza a juego. En <b>Difícil</b>, sin EVs, como hasta ahora. El mismo equipo y el mismo campeón en los dos, con tres intentos en cada uno, y cada modo tiene su clasificación. Si ya jugabas, sigues en Difícil: cambia de modo con un toque encima de tu equipo. La racha cuenta con cualquiera de los dos y la medalla del reto, la Chapa Dorada, es para quien gane en Difícil.',
       '<b>Siete rivales nuevos el lunes 7</b>, cada uno con su equipo de los juegos: <b>Alder</b> (Negro y Blanco), <b>Diantha</b> (X e Y), el <b>Profesor Kukui</b> (Sol y Luna), <b>Silver</b> (Oro HeartGold y Plata SoulSilver), <b>Geeta</b> y <b>Nemona</b> (Escarlata y Púrpura) y <b>Giovanni</b>, el jefe del Team Rocket. Y con lo suyo: la Gardevoir de Diantha megaevoluciona, Kukui tiene su movimiento Z y Geeta y Nemona teracristalizan a su as. Contra ellos tú también puedes: llevas una megapiedra, un cristal Z o el tipo Tera de tus Pokémon.',

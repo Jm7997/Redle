@@ -646,3 +646,15 @@ test('los siete del 7-12 (Alder, Diantha, Kukui, Silver, Geeta, Nemona, Giovanni
   assert.ok(used.mega && used.zmove && used.geeta && used.nemona && used.mine, JSON.stringify(used));
   assert.deepEqual(bossPlan('x', 'geeta'), {kind: 'tera', species: 'Glimmora'});
 });
+
+test('Normal contra los campeones (desde el 8-12): los mismos 8 que en Difícil, entrenados como en competitivo', async () => {
+  const {champNormal, champOf, isChampNormal} = await import('../src/game.js');
+  assert.equal(champOf('leonn'), 'leon'); assert.equal(champOf('leon'), 'leon'); assert.equal(champOf('normal'), null);
+  assert.ok(isChampNormal(champNormal('giovanni')) && !isChampNormal('giovanni'));
+  const sig = s => [s.species, s.item, s.ability, s.moves.join()].join('|');
+  for (const id of ['blue', 'kukui', 'diantha']) {
+    const hard = poolOf(id, '2026-12-10'), normal = poolOf(champNormal(id), '2026-12-10');
+    assert.deepEqual(normal.map(sig), hard.map(sig), id);
+    assert.ok(normal.every(s => Object.values(s.evs).reduce((a, b) => a + b, 0) === 508), id);
+  }
+});
