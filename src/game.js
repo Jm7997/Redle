@@ -559,14 +559,25 @@ export const BOSSES = {
   giovanni: {
     // Negro 2 y Blanco 2, Torneo Mundial Pokémon (Líderes de Kanto): el jefe del Team Rocket con sus bayas del juego.
     id: 'giovanni', name: 'Giovanni', gens: [1, 1], maxEVs: 252, from: '2026-12-07',
+    // Desde el 12-12-2026, tres objetos que castigan a lo que le ganaba (su primera semana se ganó el 94 % en Difícil): Seguro
+    // Debilidad en Rhyperior (el Agua y la Planta que lo tumbaban ahora lo enfurecen), el Hueso Grueso de Marowak y Vidasfera
+    // en Nidoking. El equipo de su primera semana se conserva para que esos combates se reproduzcan igual.
     team: [
+      mon('Rhyperior', 'Weakness Policy', 'Solid Rock', 'Adamant', ev('hp', 'atk', 'spd'), ['Drill Run', 'Stone Edge', 'Megahorn', 'Hammer Arm']),
+      mon('Golem', 'Rindo Berry', 'Sturdy', 'Adamant', ev('hp', 'atk', 'def'), ['Earthquake', 'Stealth Rock', 'Rock Blast', 'Roar']),
+      mon('Marowak', 'Thick Club', 'Lightning Rod', 'Adamant', ev('hp', 'atk', 'spd'), ['Bonemerang', 'Stone Edge', 'Outrage', 'Thunder Punch']),
+      mon('Sandslash', 'Salac Berry', 'Sand Veil', 'Jolly', ev('atk', 'spe'), ['Earthquake', 'Rock Slide', 'Brick Break', 'Sandstorm']),
+      mon('Nidoking', 'Life Orb', 'Poison Point', 'Naive', ev('spa', 'spe', 'atk'), ['Earth Power', 'Sludge Wave', 'Megahorn', 'Blizzard']),
+      mon('Nidoqueen', 'Passho Berry', 'Poison Point', 'Quiet', ev('hp', 'spa', 'atk'), ['Earth Power', 'Poison Jab', 'Superpower', 'Thunder']),
+    ],
+    oldTeam: {until: '2026-12-12', team: [
       mon('Rhyperior', 'Liechi Berry', 'Solid Rock', 'Adamant', ev('hp', 'atk', 'spd'), ['Drill Run', 'Stone Edge', 'Megahorn', 'Hammer Arm']),
       mon('Golem', 'Rindo Berry', 'Sturdy', 'Adamant', ev('hp', 'atk', 'def'), ['Earthquake', 'Stealth Rock', 'Rock Blast', 'Roar']),
       mon('Marowak', 'Yache Berry', 'Lightning Rod', 'Adamant', ev('hp', 'atk', 'spd'), ['Bonemerang', 'Stone Edge', 'Outrage', 'Thunder Punch']),
       mon('Sandslash', 'Salac Berry', 'Sand Veil', 'Jolly', ev('atk', 'spe'), ['Earthquake', 'Rock Slide', 'Brick Break', 'Sandstorm']),
       mon('Nidoking', 'Shuca Berry', 'Poison Point', 'Naive', ev('spa', 'spe', 'atk'), ['Earth Power', 'Sludge Wave', 'Megahorn', 'Blizzard']),
       mon('Nidoqueen', 'Passho Berry', 'Poison Point', 'Quiet', ev('hp', 'spa', 'atk'), ['Earth Power', 'Poison Jab', 'Superpower', 'Thunder']),
-    ],
+    ]},
   },
 };
 export const RED_TEAM = BOSSES.red.team;

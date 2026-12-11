@@ -4,6 +4,13 @@
 // verá un punto rojo junto al enlace hasta que abra la lista.
 export const NEWS = [
   {
+    id: 30, date: '2026-12-12',
+    es: ['<b>Giovanni se pone serio.</b> En su primera semana lo ganaba casi todo el mundo, así que el jefe del Team Rocket ha cambiado tres objetos: su Rhyperior lleva Seguro Debilidad (el Agua y la Planta ya no son un paseo), su Marowak su Hueso Grueso y su Nidoking Vidasfera.',
+      'Arreglado: en inglés, Regia Presencia (Tsareena) enseñaba la descripción de otra habilidad. Gracias por avisar.'],
+    en: ['<b>Giovanni gets serious.</b> Almost everyone beat him in his first week, so the boss of Team Rocket has changed three items: his Rhyperior holds a Weakness Policy (Water and Grass are no longer a free win), his Marowak its Thick Club and his Nidoking a Life Orb.',
+      "Fixed: Tsareena's Queenly Majesty was showing another ability's description in English. Thanks for the report."],
+  },
+  {
     id: 29, date: '2026-12-08',
     es: ['<b>Normal y Difícil también contra cada campeón.</b> Encima de tu equipo eliges: en Normal te tocan los mismos 8 Pokémon, pero entrenados como los de un jugador de competitivo; en Difícil, sin EVs, como siempre. Cada modo tiene sus intentos y su clasificación, y la medalla del campeón vale en los dos. Las pestañas recuerdan el último que elegiste. Lo pidió una carta al buzón de Pelipper: gracias.',
       'Si intentas cambiar de Pokémon y algo lo tiene atrapado sin que lo supieras (el Imán de un Magneton, Sombra Trampa…), ahora te lo dice.'],
