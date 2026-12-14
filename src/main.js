@@ -637,6 +637,7 @@ function resetView() {
   for (const pos of POS) { const im = img(pos); im.classList.remove('faint', 'enter', 'acting', 'under'); im.removeAttribute('src'); delete im.dataset.species; }
   if (DOUBLE) document.querySelectorAll('.hud').forEach(h => { h.hidden = true; });
   $('#log').innerHTML = $('#msg').innerHTML = '';
+  fullLog = [];
   $('#moves').innerHTML = $('#switches').innerHTML = $('#prompt').textContent = '';
 }
 
@@ -767,6 +768,9 @@ async function seekTo(t) {
   await consume(true);
 }
 
+// El registro entero del combate, en texto: la caja solo guarda los últimos 150 mensajes, pero «Copiar el registro» copia todo.
+let fullLog = [];
+const logLine = html => { const t = el('p', '', html).textContent.trim(); if (t) fullLog.push(t); };
 // Muestra un mensaje en la caja de texto y espera a que dé tiempo a leerlo.
 async function say(text, animate, cls = '') {
   const msg = $('#msg');
@@ -775,6 +779,7 @@ async function say(text, animate, cls = '') {
   msg.style.animation = 'none'; void msg.offsetWidth; msg.style.animation = '';
   const log = $('#log');
   log.append(el('p', cls, text));
+  logLine(text);
   while (log.children.length > 150) log.firstChild.remove();
   log.scrollTop = log.scrollHeight;
   if (animate) await wait(1050);
@@ -917,6 +922,7 @@ async function step([cmd, a = '', b = '', c = '', ...rest], animate) {
     case '-fail': // Cuerpo Puro, Foco Interno ante Intimidación…: decir por qué no bajan sus características
       if (b === 'unboost') return say(ability ? T.noDropBy(who(a), abilityName(ability)) : T.noDrop(who(a)), animate, cls);
       return say(T.fail, animate);
+    case '-notarget': return say(T.noTarget, animate); // en dobles: el objetivo ya no estaba
     case '-hitcount': return say(T.hitcount(b), animate);
     case 'faint': {
       view.fainted[side].push(parseId(a).name);
@@ -1147,6 +1153,7 @@ async function step([cmd, a = '', b = '', c = '', ...rest], animate) {
       view.turn = +a;
       $('.turn').textContent = T.turn(a);
       $('#log').append(el('p', 'turnmark', T.turn(a)));
+      logLine(T.turn(a));
       return;
     case 'win':
       return say(a === 'Tú' ? T.win : T.lose, animate, 'eff');
@@ -2069,7 +2076,7 @@ function showResult() {
     }
     if (battle?.ended) {
       const b = add(`📋 ${T.copyLog}`, async () => {
-        const text = [...document.querySelectorAll('#log > *')].map(e => e.innerText.trim()).filter(Boolean).join('\n');
+        const text = fullLog.join('\n');
         try { await navigator.clipboard.writeText(`Redle #${DAY} · ${B.name}\n${text}`); b.textContent = T.copied; } catch {}
       });
     }

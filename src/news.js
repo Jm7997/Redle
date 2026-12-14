@@ -4,6 +4,11 @@
 // verá un punto rojo junto al enlace hasta que abra la lista.
 export const NEWS = [
   {
+    id: 31, date: '2026-12-14',
+    es: ['<b>Copiar el registro</b> ahora copia el combate entero, desde el primer turno (antes solo lo último que cabía en la caja). Lo pedisteis en dos cartas: gracias.'],
+    en: ['<b>Copy battle log</b> now copies the whole battle, from the very first turn (before, only the last part that fit in the box). Two of you asked for it in letters: thank you.'],
+  },
+  {
     id: 30, date: '2026-12-12',
     es: ['<b>Giovanni se pone serio.</b> En su primera semana lo ganaba casi todo el mundo, así que el jefe del Team Rocket ha cambiado tres objetos: su Rhyperior lleva Seguro Debilidad (el Agua y la Planta ya no son un paseo), su Marowak su Hueso Grueso y su Nidoking Vidasfera.',
       'Arreglado: en inglés, Regia Presencia (Tsareena) enseñaba la descripción de otra habilidad. Gracias por avisar.'],
